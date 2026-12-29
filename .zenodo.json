@@ -1,0 +1,33 @@
+{
+  "title": "Shadow KV: Spectrally optimal cross-session state restoration for language models",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "description": "<p>Cross-session memory in language models lacks a mathematical theory of what to preserve. We derive one. Put the past sessions on a line by recency and reconstruct their content with a fixed kernel, the Eichler kernel. The kernel splits the history into modes, and its eigenvalues determine how well each mode is kept. The <em>subject</em>, what this context is about, is kept best. Next comes the <em>direction</em>, how it evolves, and then the <em>location</em>, specific detail. The order is strict: the kernel is strictly totally positive, so no two of its eigenvalues are equal. A single parameter λ controls how strong the order is.</p><p>We propose <em>shadow tokens</em>, a short record of the past sessions at the start of a new one. Each session leaves one stored vector, the mean of its hidden states, and one line of text. When a new session starts, the history of these vectors is projected onto the first r modes, and the sessions that carry most of each mode are named in the prompt. Computed tables of the fidelities at four compression levels are the design specification: pick λ, find the length of your history, and read off what survives. In a computed example three modes lose 2% of a topic that is in every session, 10% of a slow trend and 90% of an episode of one week. The pipeline has not yet been tested on a language model. All results are on the cross-session axis, and within-session attention is unchanged. Shadow tokens can be used together with KV cache methods that work within a session. They take the place of the heuristic weighting that memory across sessions uses now.</p><p>This record has the paper (PDF and LaTeX source) with its code and stored outputs. Lean 4 proofs of results of the paper are in the repository <a href=\"https://github.com/johnzfitch/lean-proofs\">lean-proofs</a>. The paper is licensed CC BY 4.0; the code is MIT-licensed, as stated in the LICENSE file.</p>",
+  "creators": [
+    {
+      "name": "Fitch, John Zachary",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0007-7953-1531"
+    }
+  ],
+  "version": "v1.0.0",
+  "publication_date": "2026-12-29",
+  "license": "cc-by-4.0",
+  "access_right": "open",
+  "keywords": [
+    "language model memory",
+    "spectral filtering",
+    "Eichler kernel",
+    "total positivity",
+    "retrieval",
+    "attention"
+  ],
+  "language": "eng",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/johnzfitch/lean-proofs",
+      "relation": "isSupplementedBy",
+      "resource_type": "software"
+    }
+  ]
+}

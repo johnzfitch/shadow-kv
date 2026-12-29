@@ -1,0 +1,32 @@
+{
+ "gpt2": {
+  "file": "pytorch_model.bin",
+  "bytes": 548118077,
+  "sha256": "7c5d3f4b8b76583b422fcb9189ad6c89d5d97a094541ce8932dce3ecabde1421",
+  "read_as": "model.safetensors with the same tensors, sha256 c7d00560d8910fbed77ffad4065dee5011c41ba401b1064e749c498ba9e20373"
+ },
+ "EleutherAI/pythia-160m": {
+  "commit": "50f5173d932e8e61f858120bcb800b97af589f46",
+  "file": "model.safetensors",
+  "bytes": 374998696,
+  "sha256": "29d2e457a664e41c12c735f20a36dc0956a665f614a54ce5db21a32e75965270"
+ },
+ "bigscience/bloom-560m": {
+  "commit": "ac2ae5fab2ce3f9f40dc79b5ca9f637430d24971",
+  "file": "model.safetensors",
+  "bytes": 1118459525,
+  "sha256": "a8702498162c95d68d2724e7f333c83d7be08de81cfc091455c38730682116d3"
+ },
+ "HuggingFaceTB/SmolLM-135M": {
+  "commit": "1d461723eec654e65efdc40cf49301c89c0c92f4",
+  "file": "model.safetensors",
+  "bytes": 538090408,
+  "sha256": "c7a387d6fe81ca6dd304aeb809bda3932ff1bbef3ca41c9484502f2f448dc093"
+ },
+ "Qwen/Qwen2.5-0.5B": {
+  "commit": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+  "file": "model.safetensors",
+  "bytes": 988097824,
+  "sha256": "88c142557820ccad55bb59756bfcfcf891de9cc6202816bd346445188a0ed342"
+ }
+}

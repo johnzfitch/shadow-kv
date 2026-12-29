@@ -1,0 +1,176 @@
+
+1. THE TABLES OF SECTION 3 OF THE PAPER (k = 3/2), COMPUTED AGAIN
+-----------------------------------------------------------------
+two entries first:
+  lambda = 0.1, L = 2.66: sigma_0, sigma_1, sigma_2 = 0.791383, 0.131793, 0.0154736 (paper: 0.791, 0.132, 0.0155)
+     F_1 = 0.56858031 (paper: .569)
+  lambda = 0.5, L = 10.0: F_2 = 0.52537116 (paper: .525)
+all four tables: 76 entries in 19 rows, 0 rows differ from the paper
+numbers of modes (Section 3.6): 36 entries, 0 rows differ from the paper
+so the script computes what the paper means, with L the printed number; the tables for k = 1 follow the same rule
+
+2. HOW ACCURATE THE EIGENVALUES ARE
+-----------------------------------
+largest difference between q = 40 and q = 60 nodes, sigma_0 to sigma_7, all L, both weights: 5.62e-19
+exact sums at weight 1 (Theorem B.1(c)): sum sigma_n = L/2 and sum sigma_n^2 = 2 log cosh(L/2)
+  L =  0.69: sum - L/2 =       0.0   sum of squares - 2 log cosh(L/2) = -1.05e-35
+  L =  1.50: sum - L/2 = -4.81e-35   sum of squares - 2 log cosh(L/2) = -4.81e-35
+  L =  2.66: sum - L/2 =  2.41e-35   sum of squares - 2 log cosh(L/2) =  4.81e-35
+  L =  4.61: sum - L/2 =       0.0   sum of squares - 2 log cosh(L/2) = -9.63e-35
+  L =  6.91: sum - L/2 =  9.63e-35   sum of squares - 2 log cosh(L/2) =   7.7e-34
+  L =  10.0: sum - L/2 = -2.89e-34   sum of squares - 2 log cosh(L/2) =  1.41e-30
+the eigenvalue equation at L = 10.0, with another quadrature (tanh-sinh) and psi_n from 40 nodes, at t = -L/7 and t = -0.93 L:
+  mode 0: sigma = 2.49100340364224626, largest |T psi - sigma psi| = 0.0
+  mode 1: sigma = 1.37885222251747294, largest |T psi - sigma psi| = 0.0
+  mode 2: sigma = 0.641304282469578801, largest |T psi - sigma psi| = 4.24e-22
+  mode 3: sigma = 0.280367839824027525, largest |T psi - sigma psi| = 1.64e-21
+
+3. THE FORMULAS OF APPENDIX B (k = 1)
+-------------------------------------
+kernel (2 cosh(u/2))^(-1) for the ratios 1, 14, 100 of the two ages: 0.5, 0.2494, 0.09901
+the same at k = 3/2: 0.3536, 0.1246, 0.03115
+Theorem B.1(a), the symbol: Fourier integral of the kernel, pi/cosh(pi xi), and |Gamma(1/2 + i xi)|^2
+  xi =   0: pi/cosh(pi xi) = 3.14159265358979, integral - this = -6.6e-22, |Gamma|^2 - this = 0.0
+  xi = 0.5: pi/cosh(pi xi) = 1.25204033125215, integral - this = -3.1e-23, |Gamma|^2 - this = 0.0
+  xi =   1: pi/cosh(pi xi) = 0.271014951399418, integral - this = -4.0e-22, |Gamma|^2 - this = 6.0e-36
+  xi =   2: pi/cosh(pi xi) = 0.0117334478153174, integral - this = -1.8e-22, |Gamma|^2 - this = 1.9e-37
+Theorem B.1(b), Cauchy's determinant of 1/(x_i + y_j) in exact fractions, x = 1/7, 1/3, 2, 9 and y = 1/5, 1, 4, 11:
+  2 points: determinant = 35/64, equal to the product formula: True, positive: True
+  3 points: determinant = 3325/122496, equal to the product formula: True, positive: True
+  4 points: determinant = 3030405/10792550912, equal to the product formula: True, positive: True
+Theorem B.1(c): sigma_n < pi, sigma_n grows with L, and sigma_n <= (e^L - 1)/2 * q^n with q = (e^L - 1)/(e^L + 3)
+  L =  0.69: sigma_0 = 0.341651 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.199; computed ratios sigma_1/sigma_0 = 0.00973, sigma_8/sigma_7 = 0.00732
+  L =  1.50: sigma_0 = 0.718038 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.4654; computed ratios sigma_1/sigma_0 = 0.043, sigma_8/sigma_7 = 0.0324
+  L =  2.66: sigma_0 = 1.17898 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.7687; computed ratios sigma_1/sigma_0 = 0.116, sigma_8/sigma_7 = 0.0875
+  L =  4.61: sigma_0 = 1.74195 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.9613; computed ratios sigma_1/sigma_0 = 0.257, sigma_8/sigma_7 = 0.194
+  L =  6.91: sigma_0 = 2.1611 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.996; computed ratios sigma_1/sigma_0 = 0.404, sigma_8/sigma_7 = 0.306
+  L =  10.0: sigma_0 = 2.491 < pi: True; larger than in the row before (n < 8): True; bound holds (n < 12): True
+             q = 0.9998; computed ratios sigma_1/sigma_0 = 0.554, sigma_8/sigma_7 = 0.422
+  L = 20 (20 digits, 56 nodes): sigma_0 to sigma_3 = 2.895, 2.3072, 1.6579, 1.1198; the limit is pi = 3.14159
+  L = 40 (20 digits, 80 nodes): sigma_0 to sigma_3 = 3.0646, 2.8508, 2.5427, 2.1911; the limit is pi = 3.14159
+Theorem B.1(d): T_PT 1 = gd((t-a)/2) + gd((b-t)/2) and T_K 1 = log(Y(y+eps)/(eps(y+Y)))/y, for L = 4.61 and Y = 1
+  t =   -4.61: T_PT 1 = 1.371936656 (integral - formula = 4.2e-22);  T_K 1 = 68.65524815 (integral - formula = 3.1e-20)
+  t = -3.4575: T_PT 1 = 1.766217988 (integral - formula = -3.2e-22);  T_K 1 = 44.30425417 (integral - formula = -8.8e-21)
+  t =  -2.305: T_PT 1 = 1.917870965 (integral - formula = 4.9e-22);  T_K 1 = 23.10573087 (integral - formula = -1.0e-20)
+  t =     0.0: T_PT 1 = 1.371936656 (integral - formula = 4.2e-22);  T_K 1 = 3.926755445 (integral - formula = 8.9e-22)
+     at the ends T_PT 1 is gd(L/2) = 1.371936656, at the midpoint 2 gd(L/4) = 1.917870965
+overlaps |<v_n, psi_n>| of the closed-form modes v_n of L_k with the modes psi_n, n = 0..4, L = log 100 (20 digits, 32 nodes):
+  k = 1.0: 0.9949, 0.9997, 0.9913, 0.98, 0.9487
+  k = 1.5: 0.9352, 0.9373, 0.9736, 0.9774, 0.9563
+fidelity <T (T + lambda)^(-1) v, v> of the cosines v_0, v_1, v_2 at k = 1 and lambda = 0.1 (20 digits):
+  L =  2.66: 0.91988, 0.57665, 0.11122
+  L =  4.61: 0.94084, 0.81692, 0.48238
+  L =  10.0: 0.95608, 0.92626, 0.86654
+  L =  20.0: 0.96261, 0.95221, 0.93994
+  L =  40.0: 0.96588, 0.96168, 0.95883
+Proposition B.2(d): sigma_n(T_K) >= sigma_n(T_PT) for Y = 1, where T_K = D T_PT D with D = exp(-t/2) (20 digits, 40 nodes)
+  L = 2.66: true for n < 8: True; sigma_0, sigma_1 of T_K: 6.0965, 0.49938; of T_PT: 1.179, 0.13701
+  L = 6.91: true for n < 8: True; sigma_0, sigma_1 of T_K: 437.64, 48.676; of T_PT: 2.1611, 0.87327
+
+4. THE TABLES FOR k = 1
+-----------------------
+one row by hand, lambda = 0.1 and L = 2.66:
+  sigma_0, sigma_1, sigma_2 = 1.179, 0.13701, 0.01276;  F = 0.92181, 0.57807, 0.11316
+
+lambda = 0.01
+      L    e^L    F_0   F_1   F_2   F_3   resolved        with six decimals                     [the row of the paper for k = 3/2]
+   0.69      2   .972  .249  .003  .000   subject         0.971563  0.249438  0.002580  0.000019   [.960 .259 .003 .000]
+   1.50      4   .986  .755  .096  .004   +direction      0.986264  0.755286  0.095971  0.003508   [.980 .759 .120 .005]
+   2.66     14   .992  .932  .561  .103   +location       0.991589  0.931976  0.560630  0.102672   [.988 .929 .607 .140]
+   4.61    100   .994  .978  .903  .648   +fine detail    0.994292  0.978137  0.902691  0.648096   [.991 .975 .910 .702]
+
+lambda = 0.1
+      L    e^L    F_0   F_1   F_2   F_3   resolved        with six decimals                     [the row of the paper for k = 3/2]
+   0.69      2   .774  .032  .000  .000   subject         0.773577  0.032164  0.000259  0.000002   [.706 .034 .000 .000]
+   1.50      4   .878  .236  .011  .000   subject         0.877756  0.235848  0.010504  0.000352   [.833 .240 .013 .001]
+   2.66     14   .922  .578  .113  .011   +direction      0.921813  0.578070  0.113160  0.011313   [.888 .569 .134 .016]
+   4.61    100   .946  .817  .481  .156   +direction      0.945710  0.817313  0.481234  0.155526   [.917 .795 .503 .191]
+   6.91   1000   .956  .897  .743  .476   +location       0.955774  0.897253  0.743052  0.476090   [.930 .872 .738 .510]
+
+lambda = 0.5
+      L    e^L    F_0   F_1   F_2   F_3   resolved        with six decimals                     [the row of the paper for k = 3/2]
+   0.69      2   .406  .007  .000  .000   ---             0.405929  0.006603  0.000052  0.000000   [.325 .007 .000 .000]
+   2.66     14   .702  .215  .025  .002   subject         0.702200  0.215078  0.024885  0.002283   [.613 .209 .030 .003]
+   4.61    100   .777  .472  .156  .036   subject         0.776980  0.472231  0.156496  0.035525   [.690 .437 .168 .045]
+   6.91   1000   .812  .636  .366  .154   +direction      0.812108  0.635905  0.366434  0.153794   [.725 .578 .361 .172]
+   10.0  22026   .833  .734  .562  .359   +location       0.832832  0.733880  0.561905  0.359277   [.745 .662 .525 .362]
+
+lambda = 1.0
+      L    e^L    F_0   F_1   F_2   F_3   resolved        with six decimals                     [the row of the paper for k = 3/2]
+   0.69      2   .255  .003  .000  .000   ---             0.254649  0.003312  0.000026  0.000000   [.194 .003 .000 .000]
+   2.66     14   .541  .120  .013  .001   subject         0.541069  0.120497  0.012599  0.001143   [.442 .116 .015 .002]
+   4.61    100   .635  .309  .085  .018   subject         0.635296  0.309099  0.084890  0.018084   [.526 .279 .092 .023]
+   6.91   1000   .684  .466  .224  .083   subject         0.683654  0.466173  0.224315  0.083303   [.569 .406 .220 .094]
+   10.0  22026   .714  .580  .391  .219   +direction      0.713549  0.579629  0.390728  0.218974   [.594 .495 .356 .221]
+
+smallest distance of an entry from a rounding boundary of the third decimal: 2.9e-6
+
+number of n with sigma_n >= lambda for k = 1, and in brackets the number for k = 3/2 where it is different
+      L   lambda =  0.01    0.05     0.1    0.25     0.5     1.0
+   0.69            1       1       1       1 [0]   0       0    
+   1.50            2       1       1       1       1 [0]   0    
+   2.66            3       2       2       1       1       1 [0]
+   4.61            4       3       2 [3]   2       1       1    
+   6.91            5 [6]   4       3 [4]   3       2       1    
+   10.0            7 [8]   6       5       4       3       2 [1]
+smallest relative distance of a sigma_n from a level: 0.0204
+
+first eigenvalues for k = 1, 25 digits
+  L =  0.69: 0.3416505993193537552370326  0.003323343075867395060887629  0.00002586208819133554963466101  0.0000001940676174052318862493359
+  L =  1.50: 0.7180379341822105584587026  0.03086408451769714245942786  0.001061587160605319721259558  0.00003520244264117170516901326
+  L =  2.66: 1.178978967996783228402781  0.1370058807088885319879675  0.01275985287156333074808207  0.001144194305278007922462796
+  L =  4.61: 1.741952898845050283774164  0.4473844833047569440803921  0.0927652825255256831988237  0.01841684465991742103408071
+  L =  6.91: 2.161098621700303999351829  0.8732668978910980990504888  0.2891832603431248871830859  0.09087264158927851558957593
+  L =  10.0: 2.491003403642246264593907  1.378852222517472942267681  0.6413042824695788010375427  0.2803678398240275249392721
+
+5. WEIGHT 1 AND WEIGHT 3/2 SIDE BY SIDE
+---------------------------------------
+limit of every sigma_n for long histories: pi = 3.14159 at k = 1, Gamma(3/4)^2/Gamma(3/2) = 1.69443 at k = 3/2
+the two symbols are equal at xi = 0.823, where both are 0.47081; below this xi the symbol of weight 1 is the larger one
+sigma_0 to sigma_4:
+  L =  0.69: k = 1:   0.34165  0.00332  0.00003  0.00000  0.00000
+             k = 3/2: 0.24042  0.00349  0.00003  0.00000  0.00000
+  L =  1.50: k = 1:   0.71804  0.03086  0.00106  0.00004  0.00000
+             k = 3/2: 0.49739  0.03153  0.00136  0.00005  0.00000
+  L =  2.66: k = 1:   1.17898  0.13701  0.01276  0.00114  0.00010
+             k = 3/2: 0.79138  0.13179  0.01547  0.00162  0.00016
+  L =  4.61: k = 1:   1.74195  0.44738  0.09277  0.01842  0.00361
+             k = 3/2: 1.11099  0.38745  0.10122  0.02359  0.00521
+  L =  6.91: k = 1:   2.16110  0.87327  0.28918  0.09087  0.02812
+             k = 3/2: 1.31850  0.68366  0.28187  0.10415  0.03643
+  L =  10.0: k = 1:   2.49100  1.37885  0.64130  0.28037  0.12007
+             k = 3/2: 1.46295  0.97979  0.55345  0.28343  0.13742
+the rows L in which sigma_n is larger at k = 1 than at k = 3/2 (then F_n is larger too, at every lambda):
+  n = 0: 0.69, 1.50, 2.66, 4.61, 6.91, 10.0
+  n = 1: 2.66, 4.61, 6.91, 10.0
+  n = 2: 6.91, 10.0
+  n = 3: none
+F_0 at k = 1 minus F_0 at k = 3/2, in the 19 rows of the tables as printed: from 0.003 to 0.12
+mass of a doubling of y: log 2 = 0.6931 at k = 1; at k = 3/2 from 1/2 to 1: 0.586, from 1/200 to 1/100: 0.0586
+1/lambda_1, the constant of the ground-state bound: k = 1: L^2/pi^2; k = 3/2: 1/(1/16 + pi^2/L^2)
+  L =  4.61: k = 1: 2.153, k = 3/2: 1.898
+  L =  10.0: k = 1: 10.13, k = 3/2: 6.204
+cost of one more mode in L on long histories, pi/xi with symbol(xi) = lambda:
+  lambda = 0.01: k = 1: 1.5318 = pi^2/arccosh(pi/lambda),  k = 3/2: 1.4184
+  lambda =  0.1: k = 1: 2.3838 = pi^2/arccosh(pi/lambda),  k = 3/2: 2.2311
+  lambda =  0.5: k = 1: 3.9093 = pi^2/arccosh(pi/lambda),  k = 3/2: 3.9348
+  lambda =  1.0: k = 1: 5.4482 = pi^2/arccosh(pi/lambda),  k = 3/2: 6.4653
+lengths L at which sigma_n reaches lambda, so that mode n becomes resolved (15 digits, 28 nodes):
+  k =   1, lambda = 0.1, n = 0..3: 0.20017, 2.3401, 4.7216, 7.1055
+  k = 3/2, lambda = 0.1, n = 0..3: 0.28355, 2.3611, 4.5909, 6.822
+  k =   1, lambda = 1.0, n = 1 (direction): 7.624
+  k = 3/2, lambda = 1.0, n = 1 (direction): 10.27
+  k =   1, lambda = 1.0, n = 0 (subject): 2.179
+  k = 3/2, lambda = 1.0, n = 0 (subject): 3.8
+
+wrote weight_one_symbols.csv
+
+6. THE TABLES OF APPENDIX B AS PRINTED IN THE PAPER
+---------------------------------------------------
+25 rows with 150 entries read from Appendix B, 0 rows differ from the computed values
+(a star in the last table marks a number that differs from the table for k = 3/2; the stars are checked too)

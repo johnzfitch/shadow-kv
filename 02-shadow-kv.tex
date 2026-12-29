@@ -1,0 +1,1641 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage{etch-math}
+\usepackage{etch-plot}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\setlength{\emergencystretch}{2em}
+
+\DeclareMathOperator{\softmax}{softmax}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\HH}{\mathbb{H}}
+\newcommand{\sess}{\mathcal{S}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\abs}[1]{\lvert #1 \rvert}
+\newcommand{\ip}[2]{\langle #1,\, #2 \rangle}
+
+% One counter for every numbered statement, so that no two printed labels carry
+% the same number and the numbering other papers cite is kept.
+\makeatletter
+\let\c@hypothesis\c@tcb@cnt@theorem
+\let\c@remark\c@tcb@cnt@theorem
+\makeatother
+
+% summary panel on the kit's secondary plate
+\newtcolorbox{designbox}[1][]{esmath-thmbox-mid, title={#1}}
+
+\hypersetup{
+  pdftitle={Shadow KV: Spectrally optimal cross-session state restoration for language models},
+  pdfauthor={John Zachary Fitch}}
+
+\begin{document}
+
+\begin{center}
+\estitle{Shadow KV}\\[4pt]
+\essubtitle{Spectrally optimal cross-session state restoration for language models}\\[10pt]
+{\eshead\normalsize John Zachary Fitch}\\[3pt]
+{\footnotesize Independent Researcher \,\textperiodcentered\, \texttt{zack@internetuniverse.org} \,\textperiodcentered\, ORCID \href{https://orcid.org/0009-0007-7953-1531}{0009-0007-7953-1531}}\\[3pt]
+{\eshead\footnotesize March 2026, revised December 2026}
+\end{center}
+
+\esrule
+\begin{abstract}
+\noindent
+Cross-session memory in language models lacks a mathematical theory
+of what to preserve.  We derive one.  Put the past sessions on a line by
+recency and reconstruct their content with a fixed kernel, the Eichler
+kernel.  The kernel splits the history into modes, and its eigenvalues
+determine how well each mode is kept.  The \emph{subject}, what this
+context is about, is kept best.  Next comes the \emph{direction}, how it
+evolves, and then the \emph{location}, specific detail.  The order is
+strict: the kernel is strictly totally positive, so no two of its
+eigenvalues are equal.  A single parameter~$\lambda$ controls how strong
+the order is.
+
+We propose \emph{shadow tokens}, a short record of the past sessions at
+the start of a new one.  Each session leaves one stored vector, the mean
+of its hidden states, and one line of text.  When a new session starts,
+the history of these vectors is projected onto the first $r$ modes, and
+the sessions that carry most of each mode are named in the prompt.
+Computed tables of
+the fidelities at four compression levels are the design specification:
+pick~$\lambda$, find the length of your history, and read off what
+survives.  In a computed example three modes lose 2\% of a topic that is in
+every session, 10\% of a slow trend and 90\% of an episode of one week.
+The pipeline has not yet been tested on a language model.  All results are on the cross-session axis, and within-session
+attention is unchanged.  Shadow tokens can be used together with KV
+cache methods that work within a session.  They take the place of the
+heuristic weighting that memory across sessions uses now.
+\end{abstract}
+
+\esrule
+
+
+%% =======================================================================
+\section{The Problem}
+\label{sec:problem}
+%% =======================================================================
+
+When a session with a language model ends, its KV cache is destroyed.
+What carries over to the next session goes through separate tools: RAG,
+text summaries, memory stores.  These were designed without a theory of
+what to keep or in what order.  They set weights and priorities by rule
+of thumb, with no guarantee of optimality.
+
+This paper gives such a theory.  Put the past sessions on a line, from
+oldest to newest.  Anything you follow across them is a curve along this
+line.  A topic that comes up in every session is a flat curve.  A topic
+that grows from the first session to the last is a slope.  A fact that
+comes up once is a narrow bump.
+
+Every such curve is a sum of simpler shapes called \emph{modes}, like the
+overtones of a string.  Mode~0 has the same sign everywhere.  Mode~1
+changes sign once, so it separates old sessions from new ones.  Mode~2
+changes sign twice, and so on.  The flat curve is almost all mode~0, the
+slope is mostly modes 0 and~1, and most of the bump is in modes 2 and up.
+
+Now reconstruct the curve with a fixed kernel, the Eichler kernel
+(\S\ref{sec:modes}).  On any bounded history the kernel operator has
+eigenvalues $\sigma_0 > \sigma_1 > \cdots > 0$, one for each mode.  The
+reconstruction keeps the fraction $F_n = \sigma_n/(\sigma_n + \lambda)$ of
+mode~$n$, which we call its \emph{fidelity}.  Here $\lambda$ is the
+regularization or compression level.  So mode~0 is kept best, then mode~1,
+then mode~2, and so on: $F_0 > F_1 > F_2 > \cdots$ for every
+$\lambda > 0$.  We call this strict order the \emph{fidelity hierarchy}.
+
+For example, let the recency of a session halve every 30 days, and take
+$\lambda = 0.1$ and the default kernel weight $k = 3/2$.  With a history of
+30 days the reconstruction keeps 71\% of mode~0 and only 3\% of mode~1.
+With 115 days it keeps 89\% of mode~0, 57\% of mode~1 and 13\% of mode~2
+(\S\ref{sec:tables}).  A longer history keeps more of every mode.
+
+The kernel comes from the representation theory of $\mathrm{SL}(2,\RR)$
+(\S\ref{sec:why}).  Once it is chosen, the order of the modes is fixed.  The
+single parameter $\lambda$ controls how strongly the order is enforced: the
+ratio $F_0/F_n$ grows with~$\lambda$.
+
+Appendix~\ref{app:proofs} proves the order of the modes, the error bounds,
+that the projection of a step function is an exact sum, and what the Petersson weights compute.  The
+tables in \S\ref{sec:tables} are computed.  We propose the pipeline in
+\S\ref{sec:pipeline} and have not yet run it in this form on a language model.  The within-session extensions in
+\S\ref{sec:conjectural} are conjectures.  We tested the first one on five small models.  The sum over all heads has the form of the kernel, with another weight, and the single heads have no common weight.
+Appendix~\ref{app:weightone} has the theorem and the tables for that weight, $k = 1$.  It does not test the transfer.
+
+
+%% =======================================================================
+\section{What the Modes Mean}
+\label{sec:modes}
+%% =======================================================================
+
+The line of past sessions is a recency axis.  A session of age~$A$ gets the
+recency $y = e^{-\alpha A}$, where $\alpha > 0$ is a decay constant.  At
+age~0 the recency is~1, and older sessions have smaller~$y$.  In the
+log-recency $t = \log y = -\alpha A$, equal steps are equal amounts of time.
+A history is an interval of the $t$-axis, and its length~$L$ is the
+log-recency span.
+
+If the recency halves every 30 days, a session from 30 days ago has $y = 1/2$ and
+one from 115 days ago has $y \approx 1/14$, so a history of 115 days has
+$L = 2.66$.  If it halves every 7 days, the same 115 days have $L = 11.4$.  So the
+choice of $\alpha$ decides which row of the tables in \S\ref{sec:tables} is yours.
+
+The kernel compares two sessions.  For recencies $y$ and $y'$ the Eichler kernel
+is $(y+y')^{-k}$, where $k$ is its weight.  The default is $k = 3/2$, and the
+tables use it.  At this weight, and only there, the Petersson weights fit sessions
+that are equally spaced in time (text after Theorem~\ref{thm:canonical}).  Multiplied by $(yy')^{k/2}$, the kernel depends only on the ratio
+of the two recencies, and in log-recency it is $(2\cosh((t{-}s)/2))^{-k}$, with
+$t = \log y$ and $s = \log y'$.  At $k = 3/2$ this is $0.354$ for equal
+recencies, $0.125$ for a ratio of 14 and $0.031$ for a ratio of 100.
+
+The reconstruction uses the operator $T_{\mathrm{PT}}$: convolution by
+$(2\cosh((t{-}s)/2))^{-k}$ on a history of log-recency span~$L$.
+(Remark~\ref{rem:conservative} compares it with $T_{K_k}$, the operator with
+kernel $(y+y')^{-k}$.)  Its eigenfunctions $\psi_0, \psi_1, \ldots$, with
+eigenvalues $\sigma_0 > \sigma_1 > \cdots > 0$, are the modes, and any signal
+on the session history is a sum of them.  They are ordered by how often they
+change over time: $\psi_n$ changes sign exactly $n$ times
+(Theorem~\ref{thm:hierarchy}).  The theorem is about the functions $\psi_n$.
+At the cross-session level we read them as memory content, and call them
+subject, direction and location:
+
+\begin{designbox}[Spectral Modes $\to$ Memory Content]
+\textbf{Mode 0: Subject (identity, $\psi_0$).}
+What this user or context is \emph{about}.  The eigenfunction $\psi_0$ is
+positive on the whole recency axis, so every session contributes to mode~0
+with the same sign, whenever it occurred.  In attention terms, mode~0
+corresponds to the keys that receive nonzero weight from every query position,
+which H2O~\cite{zhang2024h2o} identifies as ``heavy hitters.''  The largest
+eigenvalue, $\sigma_0$, belongs to mode~0.  So $F_0 > F_n$
+for all $n \geq 1$ at every compression level, and no other profile is kept as
+well as $\psi_0$.  Mode~0 is the last to fall below the resolution threshold
+$F_n \geq 0.5$.
+
+\smallskip
+\textbf{Mode 1: Direction ($\psi_1$, one sign change).}
+How the relationship or context \emph{evolves}, at the coarsest scale in time.
+The eigenfunction $\psi_1$ crosses zero once, at the midpoint of the log-recency
+axis, so it splits the session history into an ``early'' half and a ``late''
+half.  This mode captures what changed between the early sessions and the recent
+ones: the narrative arc of a project, for example from design to testing, or a
+shift in what the user wants.  Since
+$\sigma_1 < \sigma_0$, direction is always kept less well than subject.
+
+\smallskip
+\textbf{Mode $n \geq 2$: Location ($\psi_n$, $n$ sign changes).}
+What happened in \emph{this specific session}.  Higher eigenfunctions oscillate
+faster along the recency axis, so they can pick out one place on it: an episode,
+a particular fact, a specific exchange.  Fidelities $F_n$ decrease monotonically
+with~$n$, so these modes are the first to be lost under compression.  When a
+model still knows who the user is and where the project is going, but has
+forgotten yesterday's conversation, it has lost its higher modes.
+\end{designbox}
+
+The recency operator $L_k$ (Appendix~\ref{app:proofs}) has a second, closely
+related set of modes $v_n$, with a closed formula, which the algorithm of
+\S\ref{sec:pipeline} can use as an approximation.  The lowest one, the ground
+state $v_0$, is constant in recency: the \emph{recency-invariant mode}.  It is
+not the same vector as $\psi_0$.  At $k = 3/2$ and $L = 4.605$ their overlap is
+$0.935$, and on long histories $v_0$ is no longer the best-kept mode
+(\cite{fitch2026shadow}, Remark~5.4).  All fidelities below belong to
+the~$\psi_n$.
+
+The order of the modes gives the order of eviction.  In this table, topic is
+mode~0 and narrative arc is mode~1:
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Eviction order & What survives \\
+\midrule
+Evict mode 2+ first & topic + narrative arc \\
+Evict mode 1 next   & topic only \\
+Mode 0 last         & ``what is this about'' \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Three heuristic eviction methods can be read as approximations of this ordering.  H2O keeps heavy
+hitters ($\approx$ mode~0) plus a recent window ($\approx$ local modes).
+SnapKV~\cite{li2024snapkv} scores by the attention of a recent segment
+($\approx$ preserving the modes the current query needs).
+PyramidKV~\cite{cai2024pyramidkv} allocates more budget to the lower layers, where
+attention is spread over the whole context, and less to the higher layers, where it
+falls on a few tokens.  We read the wide spread as low modes.  In this reading
+each of them is a crude spectral filter.
+
+With three modes an episode of one week is almost completely lost
+(Figure~\ref{fig:loss}).  Shadow tokens keep what lasts and what drifts.  For single
+episodes you need retrieval.
+
+
+%% =======================================================================
+\section{The Design Specification}
+\label{sec:tables}
+%% =======================================================================
+
+This section has four tables, one for each compression level~$\lambda$, and a short
+one at the end that says how many modes to keep.  A row
+is one history length $L = \log(\text{recency ratio})$: $L = 2.66$ means sessions
+spanning $\sim$14$\times$ in recency, and $L = 6.91$ means $\sim$1000$\times$.
+The numbers in the row are the Wiener-filter fidelities $F_0$ to $F_3$, which say
+how much of each of the first four modes survives.
+
+Here is one row by hand, for $\lambda = 0.1$ and $L = 2.66$, the history of 115
+days in \S\ref{sec:modes}.  The first three eigenvalues are $\sigma_0 = 0.791$,
+$\sigma_1 = 0.132$ and $\sigma_2 = 0.0155$.  With
+$F_n = \sigma_n/(\sigma_n + \lambda)$ this gives $F_0 = 0.791/0.891 = 0.888$,
+$F_1 = 0.132/0.232 = 0.569$ and $F_2 = 0.0155/0.1155 = 0.134$.  ``Resolved''
+means $F_n \geq 0.5$, which is the same as $\sigma_n \geq \lambda$.  So here
+subject and direction are resolved, and location is not.  In the last column of the
+tables, location stands for mode~2 and fine detail for mode~3, and a plus sign
+means that the modes before it are resolved too.
+
+The tables are computed from the bounded-interval operator the implementation
+uses, $T_{\mathrm{PT}}$ on $L^2([-L,0],dt)$ at $k = 3/2$, and not from
+whole-line asymptotics (\S\ref{sec:why}).  The same tables for $k = 1$ are in Appendix~\ref{app:weightone}.
+
+\subsection{Light compression ($\lambda = 0.01$)}
+
+This level uses many shadow tokens and is nearly lossless for subject: every row
+keeps at least 96\% of it.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .960 & .259 & .003 & .000 & subject \\
+1.50 &     4 & .980 & .759 & .120 & .005 & +direction \\
+2.66 &    14 & .988 & .929 & .607 & .140 & +location \\
+4.61 &   100 & .991 & .975 & .910 & .702 & +fine detail \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+At $\lambda=0.01$, $F_0/F_1$ is $1.29$ at $L = 1.5$, $1.06$ at
+$L = 2.66$ and $1.02$ at $L = 4.61$, and it tends to $1$ as $L$ grows:
+with enough history, subject and direction have similar fidelity.  So at this level the hierarchy is about
+\emph{which modes are resolved}, not fidelity differences.
+
+\subsection{Moderate compression ($\lambda = 0.1$)}
+
+This is the practical default.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .706 & .034 & .000 & .000 & subject only \\
+1.50 &     4 & .833 & .240 & .013 & .001 & subject only \\
+2.66 &    14 & .888 & .569 & .134 & .016 & +direction \\
+4.61 &   100 & .917 & .795 & .503 & .191 & +location \\
+6.91 &  1000 & .930 & .872 & .738 & .510 & +fine detail \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+At $\lambda=0.1$, in the rows where direction is resolved,
+$F_0/F_1 \approx 1.07$--$1.56$: subject is preserved with 7--56\% higher
+fidelity than direction.
+
+\subsection{Heavy compression ($\lambda = 0.5$)}
+
+This level uses few shadow tokens, and subject dominates.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .325 & .007 & .000 & .000 & --- \\
+2.66 &    14 & .613 & .209 & .030 & .003 & subject \\
+4.61 &   100 & .690 & .437 & .168 & .045 & subject \\
+6.91 &  1000 & .725 & .578 & .361 & .172 & +direction \\
+10.0 & 22026 & .745 & .662 & .525 & .362 & +location \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Extreme compression ($\lambda = 1.0$)}
+
+This is the minimal shadow.  Only subject is resolved in this range, and on a
+short history not even that.  Direction crosses $F_1 = 0.5$ at
+$L \approx 10.3$.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .194 & .003 & .000 & .000 & --- \\
+2.66 &    14 & .442 & .116 & .015 & .002 & --- \\
+4.61 &   100 & .526 & .279 & .092 & .023 & subject \\
+6.91 &  1000 & .569 & .406 & .220 & .094 & subject \\
+10.0 & 22026 & .594 & .495 & .356 & .221 & subject \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Reading the tables}
+
+\begin{designbox}[How to use these tables]
+\begin{enumerate}
+\item Pick your compression budget $\lambda$.
+  More tokens $\to$ smaller $\lambda$.
+\item Pick your history span $L = \log(y_{\text{newest}}/y_{\text{oldest}})$.
+\item Read off which modes are resolved ($F_n \geq 0.5$) and with
+  what fidelity.  That is what your shadow preserves.
+\end{enumerate}
+
+The parameter $\lambda$ controls how strong the hierarchy is: the ratio
+$F_0/F_n$ grows with~$\lambda$.  The span $L$ controls how many modes are
+resolved at that~$\lambda$.  You need both: mode~0 alone is resolved
+(subject preserved, everything else below the threshold) exactly when
+$\sigma_1 < \lambda \leq \sigma_0$.
+
+\smallskip
+Every $\sigma_n$ rises with $L$, from $0$ towards the same limit
+$\Gamma(k/2)^2/\Gamma(k)$, about $1.69$ at $k = 3/2$
+(\cite{fitch2026shadow}, Theorem~5.9).  So a short enough history resolves
+nothing.  With $\lambda$ below the limit, a longer history resolves more and
+more modes.  With $\lambda$ at or above it, no history resolves any.
+\end{designbox}
+
+\subsection{How many modes to keep}
+\label{sec:howmany}
+
+Once $\lambda$ and $L$ are fixed, the number $r$ of modes is fixed too.  We keep the
+modes that the tables call resolved, so $r$ is the number of $n$ with
+$\sigma_n \geq \lambda$.  At $k = 3/2$ it is:
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$L$ & $\lambda = 0.01$ & $0.05$ & $0.1$ & $0.25$ & $0.5$ & $1.0$ \\
+\midrule
+0.69 & 1 & 1 & 1 & 0 & 0 & 0 \\
+1.50 & 2 & 1 & 1 & 1 & 0 & 0 \\
+2.66 & 3 & 2 & 2 & 1 & 1 & 0 \\
+4.61 & 4 & 3 & 3 & 2 & 1 & 1 \\
+6.91 & 6 & 4 & 4 & 3 & 2 & 1 \\
+10.0 & 8 & 6 & 5 & 4 & 3 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent A zero means that the history is too short for this level.  Take a smaller
+$\lambda$ until it has grown.  ``More tokens'' in the box above means the same thing: a smaller $\lambda$
+keeps more modes, and more modes need more lines of text (\S\ref{sec:pipeline}).
+
+
+%% =======================================================================
+\section{The Algorithm}
+\label{sec:pipeline}
+%% =======================================================================
+
+The pipeline has two halves.  During a session we compute one vector for each layer
+that is kept: the mean of the hidden states of its tokens.  At the end of the session
+we store it, together with the time and one line of text that says what the session was
+about.  When a new session starts, we put the stored vectors on the recency axis, project
+this history onto the first $r$ modes, and write down which sessions carry them.
+
+\subsection{What is stored, and what is computed later}
+
+The recency of a session changes every day, and with it the value of $\psi_n$ at its
+place.  So a sum that uses today's values of $\psi_n$ is wrong tomorrow.  We tried this
+with random vectors and a half-life of 30 days: after 30 days the old sums
+were off by 12\% for mode~0 and by more than their own size for modes 1 and~2.  Therefore
+we store nothing that depends on age.  The modes are computed when the new session starts,
+from the ages at that moment.
+
+We store the hidden state, that is, the residual stream, and not the value vectors.  The
+model computes the keys and values of every layer from the hidden state, so with it a warm start
+(\S\ref{sec:warmstart}) stays possible.
+
+\begin{algorithm}[H]
+\caption{Shadow Token Pipeline}
+\label{alg:pipeline}
+\begin{algorithmic}[1]
+\STATE \textbf{During session $s$}, for each layer that is kept:
+\FOR{each token $j = 1, 2, \ldots$ with hidden state $\mathbf{x}_j$}
+  \STATE $\bar{\mathbf{x}}_s \gets \bar{\mathbf{x}}_s + (\mathbf{x}_j - \bar{\mathbf{x}}_s)/j$
+    \hfill [running mean]
+\ENDFOR
+\STATE \textbf{End of session:} store $\bar{\mathbf{x}}_s$, the time $t_s$, and one line of text
+\STATE \textbf{New session start} at time $t_{\mathrm{now}}$, with stored sessions
+  $s = 1, \ldots, N$, oldest first:
+\STATE $y_s \gets \max\bigl(\epsilon,\ e^{-\alpha(t_{\mathrm{now}} - t_s)}\bigr)$ for $s = 0, \ldots, N$
+  \hfill [$t_0$: start of session 1]
+\STATE $L \gets \log(1/y_0)$; compute $\sigma_n, \psi_n$ on $[-L,0]$; $r \gets$ number of $\sigma_n \geq \lambda$
+\STATE $m_{n,s} \gets \int_{y_{s-1}}^{y_s} \psi_n(y)\,y^{k-2}\,dy$ for $n < r$
+  \hfill [weight of session $s$ in mode $n$]
+\STATE $\mathbf{c}_n \gets \sum_s m_{n,s}\,(\bar{\mathbf{x}}_s - \bar{\mathbf{x}}_{\mathrm{ref}})$
+  \hfill [projection onto mode $n$]
+\STATE $\mathbf{c}_n \gets F_n\,\mathbf{c}_n$
+  \hfill [Tikhonov filter: $F_n = \sigma_n/(\sigma_n+\lambda)$]
+\STATE Decode: for each $n < r$ write the date and the line of text of the sessions that
+  contribute most to $\mathbf{c}_n$
+\STATE Put this text at the start of the prompt
+\STATE Optionally: RAG kickstart for topical content
+\end{algorithmic}
+\end{algorithm}
+
+\noindent The filtered vectors $\mathbf{c}_0, \ldots, \mathbf{c}_{r-1}$ are the shadow of the
+history.  The tokens of the text in line~13 are the shadow tokens.  Here is what each choice means.
+
+\emph{The axis.}  Now is $y = 1$.  We choose $k$, $\alpha$ and the window~$\epsilon$ once.  With a
+half-life of 30 days, $\epsilon = 1/100$ reaches back 199 days.  In line~7 all sessions
+that are older get the same recency~$\epsilon$.  Their intervals are empty and their weights
+are zero, so their records can be deleted.  The history is the step function whose value
+is $\bar{\mathbf{x}}_s - \bar{\mathbf{x}}_{\mathrm{ref}}$ from the end of session $s-1$ to the end of
+session~$s$.  After the last session it is zero.
+
+\emph{The weight.}  The $\psi_n$ are written here as functions of~$y$, normalized in
+$L^2(d\mu_k)$, where $d\mu_k = y^{k-2}dy$ is the Petersson measure.  The number $m_{n,s}$ is the integral of $\psi_n$ over the interval of session~$s$, so the
+sum in line~10 is the projection of the step function, with no error
+(Theorem~\ref{thm:accum}).  No other weight is needed.  For sessions that are equally spaced in time the
+masses of the intervals, $\int y^{k-2}dy$, are proportional to $y_s^{k-1}$.  The Petersson weights
+of Theorem~\ref{thm:canonical} are proportional to $y_s^{2-k}$.  The two exponents are equal
+only for $k = 3/2$, and there a session with recency $1/100$ counts a tenth as much as one
+with recency~1.  When $k$ grows, the masses fall faster with age, and the Petersson weights fall
+more slowly.  A session after a long pause has a long
+interval and so a large weight.  If the weight should depend only on the age of a session, and not on the pause
+before it, replace $m_{n,s}$ by $w_s\,\psi_n(y_s)$ with $w_s \propto y_s^{2-k}$.
+
+\emph{The reference.}  Most of a mean vector is the same for all texts (\S\ref{sec:limitations}
+has two measured values).  The vector $\bar{\mathbf{x}}_{\mathrm{ref}}$ is the mean hidden state of the
+model over unrelated texts.  Without the subtraction the first modes describe the model and not the user.
+
+\emph{The decoder.}  Let $\mathbf{u}_n = \mathbf{c}_n/\norm{\mathbf{c}_n}$.  In line~10 session $s$ contributes
+\[
+  a_{n,s} = m_{n,s}\,\ip{\bar{\mathbf{x}}_s - \bar{\mathbf{x}}_{\mathrm{ref}}}{\mathbf{u}_n},
+  \qquad \sum_s a_{n,s} = \norm{\mathbf{c}_n}.
+\]
+We take the sessions with the largest contributions, in a number proportional to~$F_n$, and
+write ``date: line of text'' for each of them.  A session that is chosen for two modes is written once.
+So the decoder writes only text that was stored.
+
+\emph{Long sessions.}  One vector is enough for a session that is short on the axis.  With a
+half-life of 30 days, an hour has length $0.001$ in $\log y$ and a day has length $0.023$.  In our test the mean vector
+of a day gave the first three sums with an error below 1\%, and the mean vector of 30 days gave the third
+with an error of 27\%.  So a session that lasts longer than a day is cut into pieces of a day.
+
+The closed-form modes $v_n$ of $L_k$ (Appendix~\ref{app:proofs}) can replace the
+$\psi_n$ when an approximation is enough: at $k = 3/2$, $L = 4.605$ the overlaps
+$\abs{\ip{v_n}{\psi_n}}$ are $0.93$--$0.98$ for $n \leq 4$.  The filter, which
+multiplies each $\psi_n$ by its own $F_n$, is then only approximately diagonal.  For the $v_n$
+there is also an exact rule that brings stored sums up to date
+(\cite{fitch2026skv_proofs}, \S2).  With one stored vector for each session we do not need it.
+
+\subsection{A small example}
+
+Take the half-life of 30 days, $\lambda = 0.1$, and four sessions.  The first began 120 days ago, and they ended
+90, 60, 30 and 0 days ago.  So $y_0, \ldots, y_4$ are $\frac1{16}, \frac18, \frac14, \frac12, 1$, and $L = \log 16 = 2.77$.
+The first eigenvalues are $0.815$, $0.145$ and $0.018$.  Two of them are above~$\lambda$, so $r = 2$, with
+$F_0 = 0.89$ and $F_1 = 0.59$.
+
+Let the vectors have only two entries.  The first entry is a topic that is in every session.  The second is $-1$ for
+work on project~A and $+1$ for work on project~B, and the user moved from A to B after the second session.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Session $s$ & 1 & 2 & 3 & 4 \\
+\midrule
+Vector & $(1,-1)$ & $(1,-1)$ & $(1,1)$ & $(1,1)$ \\
+Weight $m_{0,s}$ & $0.213$ & $0.287$ & $0.340$ & $0.356$ \\
+Weight $m_{1,s}$ & $-0.289$ & $-0.134$ & $0.168$ & $0.492$ \\
+Contribution $a_{0,s}$ & $0.176$ & $0.236$ & $0.391$ & $0.410$ \\
+Contribution $a_{1,s}$ & $0.221$ & $0.102$ & $0.201$ & $0.586$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The sums of line~10 are $\mathbf{c}_0 = (1.196,\ 0.197)$ and $\mathbf{c}_1 = (0.237,\ 1.083)$.  So mode~0
+points almost along the lasting topic, and mode~1 almost along the change from A to~B.  The first two sessions
+count positively for mode~1, since the weight and the second entry are both negative.  With four lines of text, two go to each
+mode.  Mode~0 takes sessions 4 and~3, and mode~1 takes sessions 4 and~1.  The prompt then names
+sessions 1, 3 and~4, that is, both ends of the change.
+
+Thirty days later, with no new session, every recency is halved.  Now $y_0 = \frac1{32}$, $L = 3.47$, $F_0 = 0.90$ and
+$F_1 = 0.70$, and lines 7 to~11 are computed again.  The stored vectors have not changed.
+
+\subsection{What a few modes keep}
+
+Figure~\ref{fig:loss} shows what is lost when only $r$ modes are kept, at $\lambda = 0.1$ and with one session a day for
+199 days.  There are three histories.  The first is a topic that is in every session.
+The second is a slow trend: a value that goes evenly from $-1$ at the oldest
+session to $1$ at the newest one.  The third is an episode: a topic of a single week, 30 days ago.  The
+loss is the squared norm of the difference between the history and its filtered reconstruction, divided
+by the squared norm of the history, in $L^2(d\mu_k)$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[es plot, width=10.5cm, height=6cm,
+  xlabel={number $r$ of modes}, ylabel={share that is lost},
+  xmin=1, xmax=8, xtick={1,...,8}, ymin=0, ymax=1.05, ytick={0,0.25,0.5,0.75,1},
+  yticklabels={0,25\%,50\%,75\%,100\%},
+  legend style={at={(0.97,0.60)}, anchor=east}]
+\addplot[esPlotWine, line width=1.2pt, mark=square*, mark size=1.6pt] coordinates
+  {(1,0.9708)(2,0.9174)(3,0.8970)(4,0.8970)(5,0.8947)(6,0.8934)(7,0.8932)(8,0.8932)};
+\addlegendentry{episode of one week, 30 days ago}
+\addplot[esPlotAmber, line width=1.2pt, mark=triangle*, mark size=2pt] coordinates
+  {(1,0.9350)(2,0.1628)(3,0.1000)(4,0.0868)(5,0.0864)(6,0.0863)(7,0.0863)(8,0.0863)};
+\addlegendentry{slow trend}
+\addplot[esPlotBlue, line width=1.2pt, mark=*, mark size=1.6pt] coordinates
+  {(1,0.1314)(2,0.0434)(3,0.0216)(4,0.0205)(5,0.0204)(6,0.0203)(7,0.0203)(8,0.0203)};
+\addlegendentry{topic of every session}
+\end{axis}
+\end{tikzpicture}
+\caption{What the filtered reconstruction loses if $r$ modes are kept, for three histories of daily
+sessions ($k = 3/2$, $\lambda = 0.1$, half-life 30 days, $L = \log 100$).  By the rule of \S\ref{sec:howmany}, $r = 3$ here.}
+\label{fig:loss}
+\end{figure}
+
+With $r = 3$, the number of modes that \S\ref{sec:howmany} gives, the lasting topic loses 2\%, the trend 10\% and the
+episode 90\%.  More modes change little, because the filter damps them.  Even without the filter, eight modes still lose
+75\% of the episode.  So the shadow is a memory for what lasts and what drifts.
+
+The script \texttt{code/shadow\_kv\_check.py}, stored with this paper together with its output, contains
+Algorithm~\ref{alg:pipeline} from line~6 to line~12.  It computes the numbers of this section, with synthetic vectors and without a language model.
+
+\subsection{Complexity}
+
+\begin{center}\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Operation & Cost & Note \\
+\midrule
+During a session & $O(d)$ per token & one vector addition, per layer \\
+Stored for a session & $d$ numbers & per layer, and one line of text \\
+Example: hidden size 8192, one layer & 32\,KB & 32-bit \\
+Same model (70B), all 80 layers & 2.6\,MB & 32-bit \\
+Start of a new session & $O(Nrd)$ & per layer, for $N$ sessions \\
+Full KV at 128K context, same model & $\approx 43$\,GB & 16-bit \\
+\textbf{Compression ratio, all layers} & \textbf{$\approx$33{,}000$\times$} & same precision \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The decoder of Algorithm~\ref{alg:pipeline} needs only one layer.  Two hundred sessions then take
+6.6\,MB.  Which layer is best has to be measured.
+
+For the ratio, count numbers in one layer.  The cache holds a key and a value of dimension 1024 (8 heads
+of dimension 128) for each of $T$ tokens, which is $2048\,T$ numbers.  The mean vector has 8192.  So at equal
+precision the ratio is $T/4$, for every number of layers.  For $T = 131{,}072$ it is $32{,}768$.  If only one layer is stored, it
+is 80 times larger.
+
+\subsection{Two complementary functions}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+& \textbf{RAG kickstart} & \textbf{Shadow injection} \\
+\midrule
+What & Topical content & Geometric constraint \\
+How & Retrieval by query & Spectral projection \\
+Optimality & Heuristic & Proved (RKHS) \\
+Preserves & Relevant facts & Mode ordering \\
+Axis & Content & Temporal \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+RAG and the shadow are complementary, and both inject at position~0.  RAG looks up
+facts that match the query, so it points the model at the right semantic region.
+The shadow does not look at the query.  It names the sessions that carry the lasting and the
+slowly changing part of the history.  This is meant to keep the new session consistent with the past ones, and it
+is the geometric constraint in the table.
+
+``Optimality'' in the table is about the filter in line~11 of the algorithm.  Among
+the functions in the reproducing kernel Hilbert space (RKHS) of the kernel, the
+filtered curve has the smallest squared error plus $\lambda$ times its squared
+norm (\cite{fitch2026shadow}, Theorem~5.9).  The choice of sessions in line~12 is a
+rule of thumb.
+
+
+%% =======================================================================
+\section{Why This Ordering Exists}
+\label{sec:why}
+%% =======================================================================
+
+The order $F_0 > F_1 > F_2 > \cdots$ is a property of the kernel, and we do not
+impose it.  This list says what the kernel is and why it damps fast variation
+more than slow variation:
+
+\begin{enumerate}
+\item The recency axis carries the Petersson measure $y^{k-2}dy$.  This is the
+  restriction of the weight-$k$ Petersson measure $y^k\,dx\,dy/y^2$ to the
+  imaginary axis.  The Petersson weights $y_j^{2-k}$ of Theorem~\ref{thm:canonical} are the
+  reciprocal of its density.
+\item In log-recency the Eichler kernel, with the factor from
+  \S\ref{sec:modes}, becomes convolution by $(2\cosh(u/2))^{-k}$.  This function
+  is $2^{-k}$ times the matrix coefficient $\ip{\pi_k(a_u)v}{v}$ of the
+  lowest-weight unit vector $v$ of the weight-$k$ discrete series of
+  $\mathrm{SL}(2,\RR)$ under the dilations $a_u$.  Its symbol, that is, its
+  Fourier transform at frequency~$\xi$, is
+  $\hat{\sigma}(\xi) = \abs{\Gamma(k/2+i\xi)}^2/\Gamma(k)$.  Up to the factor
+  $2^{-k}$ the symbol is therefore the \emph{dilation spectral density of the
+  lowest-weight vector} (\cite{fitch2026shadow}, Remark~5.15).  If you do not know
+  this representation theory, you need only the formula for~$\hat{\sigma}$.
+\item $\hat{\sigma}$ is strictly decreasing in $\abs{\xi}$, because the
+  derivative of $\log\hat{\sigma}$ is $-2\,\mathrm{Im}\,\psi(k/2+i\xi)$ and
+  $\mathrm{Im}\,\psi(k/2+i\xi) = \sum_{n=0}^\infty
+  \xi/((n{+}k/2)^2{+}\xi^2) > 0$ for $\xi > 0$.  Here $\psi$, without an index,
+  is the digamma function.  So the kernel is a low-pass filter: the faster a
+  signal varies along the axis, the more it is damped.
+\end{enumerate}
+
+These facts describe the whole line, an axis without ends.  On a bounded history
+the strict ordering is proved directly from the total positivity of the kernel
+(Theorem~\ref{thm:hierarchy}).  Strictly totally positive means that every
+determinant made of kernel values at ordered points is positive.  For such a
+kernel the eigenvalues are all different, and the $n$-th eigenfunction changes
+sign $n$ times.  So what keeps subject first is $\sigma_0 > \sigma_1$, and as
+$\lambda$ grows, subject is the last mode to fall below the threshold.
+
+On the whole line $T_{\mathrm{PT}}$ is the unique translation-invariant
+operator with this symbol, and it is a function of the recency operator~$L_k$.
+On a bounded history it is the same kernel, restricted to the interval, and it no
+longer commutes with $L_k$ (Theorem~\ref{thm:plancherel}).  The theorem's word for
+this restriction is ``compression.''  It has nothing to do with~$\lambda$.
+
+The recency operator also has a spectral gap, but the gap is not what keeps
+subject first.  The lowest eigenvalue of $L_k$ is~$0$, and the next one satisfies
+$\lambda_1 \geq (k{-}1)^2/4$.  This bound does not depend on history length,
+compression level, or data.  The gap separates the recency-invariant mode $v_0$
+from the other modes of $L_k$ and bounds the error outside $v_0$
+(Theorem~\ref{thm:gap}).
+
+
+%% =======================================================================
+\section{Composability}
+\label{sec:related}
+%% =======================================================================
+
+Shadow tokens work on the \emph{cross-session recency axis}.  The KV methods in
+the first five rows of the table below work \emph{within a session}.  The two axes are orthogonal: the shadow
+enters a new session as text, which those methods treat like any other text.  So you
+can use both:
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Method & Axis & Composes? & Category \\
+\midrule
+H2O / SnapKV / PyramidKV~\cite{zhang2024h2o,li2024snapkv,cai2024pyramidkv} & within & yes & eviction \\
+KVQuant / KIVI~\cite{hooper2024kvquant,liu2024kivi} & within & yes & quantization \\
+KVTC~\cite{staniszewski2025kvtc} & within$^\dagger$ & yes & transform coding \\
+GQA / CLA / YOCO~\cite{ainslie2023gqa,brandon2024cla,sun2024yoco} & within & yes & sharing \\
+CommonKV / xKV~\cite{wang2025commonkv,chang2025xkv} & within & yes & cross-layer \\
+RAG / Mem0 / MIRIX~\cite{lewis2020rag,chhikara2025mem0,wang2025mirix} & cross & yes$^*$ & memory \\
+Shadow tokens              & cross  & ---     & this paper \\
+\bottomrule
+\end{tabular}
+\end{center}
+\smallskip\noindent{\footnotesize$^*$RAG provides topical kickstart, and
+the shadow provides geometric constraint.  The two are complementary
+(\S\ref{sec:pipeline}).\quad $^\dagger$KVTC compresses the cache of a session so that it can be stored
+and used again when the conversation goes on.}
+
+\smallskip\noindent
+The method ShadowKV of Sun et al.~\cite{sun2025shadowkv} is another one.  It speeds up decoding within a session.
+
+\subsection{What shadow tokens replace}
+
+Shadow tokens do not replace KV management within a session.  They replace the
+\emph{cross-session weighting and prioritization} in memory systems:
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+& \textbf{Existing} & \textbf{Shadow tokens} \\
+\midrule
+Weighting & Heuristic priority & Petersson measure (canonical) \\
+Priority  & ``Salient facts'' & Spectral modes \\
+How much  & Fixed window & Progressive thresholds \\
+Theory    & None & Kernel eigenvalues \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent ``Canonical'' is meant in the sense of Theorem~\ref{thm:canonical}, whose weights agree with the
+interval masses of the algorithm for equally spaced sessions at $k = 3/2$.
+
+\begin{remark}[Historical precedents]
+\label{rem:historical}
+Three earlier designs can be read in terms of the spectral
+framework.  The forget gate~\cite{gers2000}, which was added to the
+LSTM~\cite{hochreiter1997} in 2000, is a learned $\lambda$: gate $\approx 1$
+means low $\lambda$ (many modes survive); gate $\approx 0$ means
+high $\lambda$ (few modes, or none).  Bahdanau
+attention~\cite{bahdanau2015} replaced fixed-vector encoding
+(mode~0, high $\lambda$) with learned weights over all positions
+(many modes, low $\lambda$).  In the Neural Turing
+Machine~\cite{graves2014}, a write first erases a part of the memory and then adds a weighted
+vector.  The adding step is the sum of Theorem~\ref{thm:accum}.  A read is a weighted sum over the
+memory.  This is the session period integral~\cite{fitch2026shadow}, a
+kernel-weighted integral over past sessions.
+\end{remark}
+
+\begin{remark}[Conservative fidelity estimates]
+\label{rem:conservative}
+Fidelity values in the tables above are computed from the
+Toeplitz operator $T_{\mathrm{PT}}$ on $L^2(dt)$.
+Let $T_{K_k}$ be the operator with kernel $(y+y')^{-k}$ on $L^2(d\mu_k)$.  In
+log coordinates it is $D\,T_{\mathrm{PT}}\,D$ with $D = e^{-t/2}$, and
+$D \geq 1$ because the newest session has $y = 1$.  Hence
+$\sigma_n(T_{K_k}) \geq \sigma_n(T_{\mathrm{PT}})$ by min--max, and at the same
+$\lambda$ the tables are lower bounds on the fidelities $F_n(T_{K_k})$.  The
+measure deformation bridge~\cite{fitch2026bridge} connects the two operators by a
+one-parameter family of operators.
+\end{remark}
+
+
+%% =======================================================================
+\section{Conjectural Extensions}
+\label{sec:conjectural}
+%% =======================================================================
+
+The theorems of Appendix~\ref{app:proofs} are proved on the cross-session axis.
+The three extensions below are conjectures.  For each we give a test.  We ran the first test on five small
+models.  The attention summed over all heads has the form of the kernel, with another weight, and the single heads have no common weight.  The other two tests have not been run.
+
+\subsection{Within-session eviction}
+
+Inside one session the points on the line are tokens and not sessions.  The same
+order applies to them if the following hypothesis holds.
+
+\begin{hypothesis}[Within-session transfer]
+\label{hyp:transfer}
+Within-session value trajectories, parameterized by recency, carry the
+Petersson measure $y^{k-2}dy$, and are reconstructed with the Eichler kernel.
+If so, then:
+\begin{enumerate}[label=(\roman*),nosep]
+\item the within-session operator is $T_{\mathrm{PT}}$ on the log-recency span
+  of the window;
+\item on long windows its spectral weighting is $\hat{\sigma}(\xi)$;
+\item the kernel is characterized by Theorem~\ref{thm:plancherel}(a);
+\item the fidelity hierarchy applies to token-level compression.
+\end{enumerate}
+The observable signature would be the shape of the decay of attention with the distance~$\delta$ between
+two positions.  It depends on the coordinate that carries the kernel.  If $y = e^{-\alpha A}$, as for sessions, with the age counted in tokens, the kernel between
+the two positions is $(2\cosh(\alpha\delta/2))^{-k}$.  If $y$ is the age itself, counted from the query, it is $(\delta + \delta_0)^{-k}$, where $\delta_0$ is the age that the query itself gets.
+\end{hypothesis}
+
+The first form is flat while $\delta$ is much smaller than $1/\alpha$, and beyond that it falls like $e^{-k\alpha\delta/2}$.  To see
+where it comes from, take two recencies with the ratio $e^{-\alpha\delta}$.  Then
+$(yy')^{k/2}(y+y')^{-k} = (\sqrt{y/y'} + \sqrt{y'/y}\,)^{-k} = (2\cosh(\alpha\delta/2))^{-k}$, which is the
+formula of \S\ref{sec:modes}.  It has one rate~$\alpha$, so a single head could have this form.
+
+The second form is a power law.  It has no single rate.  By the Laplace formula it is a sum of exponentials
+$e^{-t(\delta+\delta_0)}$ over all rates~$t$.  So we look for it in the sum of all heads, where each head supplies one rate.  A head
+of rate~$t$ gives the distance~$\delta$ the weight $t\,e^{-t\delta}$, because softmax gives it the total weight~$1$.  If the heads are spread over the
+rates by the Petersson measure $t^{k-2}\,dt$, the sum is $\Gamma(k)\,\delta^{-k}$ \cite[\S8.1]{fitch2026shadow}.
+
+\textbf{Test:} For each head, average the attention weight at distance~$\delta$ over the same query positions for every~$\delta$.  With all query
+positions, those near the start of the text enter only at short distances.  They have few keys and give each of them much, so even attention that
+does not depend on~$\delta$ seems to fall.  Leave out the first
+position as a target, because it is an attention sink.  For single heads, fit four forms on one half of the texts: the first form $C(2\cosh(\alpha\delta/2))^{-3/2} + b$, a power
+law $C\delta^{-p} + b$, an exponential $Ce^{-m\delta} + b$, and a sum of two exponentials.  Compare them on the other half.  Do
+the same with shuffled tokens and in a model with random weights.  The test is passed if the first form has the smallest error in more than half
+of the heads, and in more heads than in the two controls.  It cannot measure~$k$: with $\alpha$ free, kernels of weight 1, 2 and~3 fit a
+kernel of weight $3/2$ with $R^2 > 0.998$.  Only the product $k\alpha$ can be read off, so $k = 3/2$ is an assumption here.  For the second form, fit the attention summed over all
+heads.  Here the weight can be measured, because it is the exponent.
+
+\textbf{Result for single heads:} None of three small models passes the test.  They have three kinds of position encoding: GPT-2 small has learned
+positions, Pythia-160m has RoPE, and BLOOM-560m has ALiBi.  We used $50$ texts of $1024$ tokens, the query positions $512$ to $1023$ and the distances $1$ to $511$, and
+measured the error in the logarithm of the attention.  The table counts the heads in which each form has the smallest error, on text (T) and on shuffled tokens (S).  The number of all heads is in parentheses:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{GPT-2 (144)} & \multicolumn{2}{c}{Pythia (144)} & \multicolumn{2}{c}{BLOOM (384)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Form & T & S & T & S & T & S \\
+\midrule
+$(2\cosh(\alpha\delta/2))^{-3/2}$ with a floor & 2 & 4 & 9 & 12 & 98 & 81 \\
+Power law with a floor & 16 & 6 & 55 & 42 & 14 & 10 \\
+Exponential with a floor & 68 & 98 & 37 & 33 & 75 & 93 \\
+Two exponentials & 58 & 36 & 43 & 57 & 197 & 200 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Before training, GPT-2 and Pythia give every distance the same weight, and there all forms fit equally well.  In GPT-2 and Pythia the trained heads do not show the flat top of the first form.  In BLOOM a quarter of them fit it best, and nearly as many with shuffled tokens.
+It is also no help to count the heads with a power-law exponent near $3/2$.  Between $1.2$ and $1.8$, with $R^2 \geq 0.5$, there are $9$ heads in GPT-2, $29$ in Pythia and $25$ in BLOOM, and with
+shuffled tokens $9$, $25$ and~$29$.
+
+\textbf{Result for the sum over all heads:} The second form passes.  The attention summed over all heads falls close to $1/\delta$ in five models, the three above, SmolLM-135M and Qwen2.5-0.5B.  Fitted by a straight line in log-log
+scale, the exponent is $1.00$ in GPT-2 and Pythia, $1.01$ in BLOOM, $0.94$ in Qwen2.5 and $0.86$ in SmolLM, and the line fits better than the first form, an exponential or two exponentials.  With shuffled tokens the power law stays, and before training it is not there, except
+in BLOOM, where ALiBi puts it in.  We fixed the criteria before the test.  They are in \cite[\S8.1]{fitch2026shadow}, with the numbers for each model.
+
+This changes what the hypothesis can say.  Inside a session the coordinate is the age of a token and not its recency $e^{-\alpha A}$, and the weight is near~$1$ and not $3/2$.  With $k = 1$ the
+Petersson measure is $dy/y$, the potential $(k-1)^2/4$ of $L_k$ is~$0$, and the modes $v_n$ are plain cosines in the logarithm of the age.  Theorem~\ref{thm:plancherel} assumes $k > 1$, and the tables of \S\ref{sec:tables}
+are for $k = 3/2$.  Appendix~\ref{app:weightone} has the theorem and the tables for $k = 1$.  There the symbol is $\pi/\cosh(\pi\xi)$, the order of the modes is the same, and every $\sigma_n$ tends to $\pi$ and not to $1.69$.  A family of heads without a preferred scale gives $1/\delta$ whatever each head looks like.  So the result supports the measure and the sum over
+the rates.  It does not show that value trajectories are reconstructed with the Eichler kernel, and Hypothesis~\ref{hyp:transfer} stays a hypothesis.
+
+The scripts and all numbers are in the folder \texttt{experiments/kernel-recheck} of the repository that holds this paper.
+
+\subsection{Cross-layer sharing topology}
+
+The question here is which layers can share one KV cache.  Let each
+layer~$\ell$ have its own weight~$k_\ell$.  In log coordinates
+(Appendix~\ref{app:proofs}) its operator has potential $(k_\ell - 1)^2/4$.  The
+spectral mismatch between two layers is the ratio of their dilation spectral
+densities, $M(\xi) = \abs{\Gamma(k_1/2+i\xi)}^2 / \abs{\Gamma(k_2/2+i\xi)}^2$.
+By Stirling's formula, $M(\xi) \sim C\,\xi^{k_1-k_2}$ for large $\xi$, while
+both densities decay like $e^{-\pi\xi}$.  Layers with similar $k_\ell$ can
+therefore share KV cache with exponentially small absolute high-frequency cost.
+
+\textbf{Test:} Measure $k_\ell$ for each layer.  Compare the grouping this
+predicts to be optimal with the CLA~\cite{brandon2024cla} and YOCO~\cite{sun2024yoco} baselines.
+
+\subsection{KV cache warm-start from shadows}
+\label{sec:warmstart}
+
+This extension skips the text.  It needs the mean vectors of all layers.  The filtered vectors $\mathbf{c}_n$ are combinations of hidden
+states, so the model's own normalization and its matrices $W_K, W_V$ turn them into an approximate KV prefix.  By the
+fidelity hierarchy this reconstruction is low-pass: it recovers subject and
+direction and loses fine detail.
+
+\textbf{Test:} Compare perplexity under (a)~shadow-derived KV
+prefix, (b)~text summary, (c)~RAG retrieval, (d)~no injection.
+
+
+%% =======================================================================
+\section{Limitations}
+\label{sec:limitations}
+%% =======================================================================
+
+There are four limits.
+
+\emph{No test of the pipeline.}  We have not run Algorithm~\ref{alg:pipeline} in this form on a language model.  The
+theorems and the tables are about the operator, and the example of \S\ref{sec:pipeline} uses synthetic vectors.  In April 2026 we ran an
+earlier form of the first step inside single sessions, on Mistral-7B and Qwen2.5-7B, with 50 texts each.  There the recency of token~$j$ of
+$S$ was $j/S$, and the three modes were cosines in its logarithm.  In the last quarter of the layers mode~0 held 21\% and 46\% of the energy of the hidden
+states.  Most of mode~0, 77\% and 88\% of its energy, was one vector that all texts share.  On 60 documents from six sources mode~0 separated the
+sources, and adding modes 1 and~2 did not improve the separation.  These runs had no control with shuffled
+tokens, so they do not show that the modes carry content.
+
+\emph{The decode step} replaces the vectors $\mathbf{c}_n$ by a few lines of text.  The framework does not control what this loses.  Direct KV
+injection (\S\ref{sec:warmstart}) skips the text, but it needs access to $W_K, W_V$.
+
+\emph{Within-session transfer} requires that the within-session axis also
+carries the Petersson measure and the Eichler kernel
+(Hypothesis~\ref{hyp:transfer}).  This is not proved.  In five small models the attention summed over all heads has the shape of the kernel, but with a weight near~$1$ and not $3/2$, and the single heads have no common weight.  Appendix~\ref{app:weightone} has the operator of weight~$1$ and its tables, and it does not test the transfer.  The cross-session theorems
+hold for the kernel and measure chosen there.  The within-session extensions are
+conjectural.
+
+\emph{Non-stationary sessions}, where the topic switches mid-session, are poorly
+described by one mean vector.  Such a session can be cut into segments, each with its own vector and line
+of text.  This costs storage.
+
+
+%% =======================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+%% =======================================================================
+
+On any bounded history the Eichler kernel determines a strict fidelity
+hierarchy, and shadow tokens are built on it.  A session leaves one vector for each layer that is kept, 32\,KB
+at hidden size 8192, and one line of text.  Computing it costs one vector addition per token.  Shadow tokens can be used together with within-session KV
+methods.  To use them, pick $\lambda$, find the row for the length of your
+history, and read off which modes survive and with what fidelity.
+
+The next step is to run the pipeline on a language model.  For the within-session
+extensions, the test of \S\ref{sec:conjectural} points to the sum over all heads and to a weight near~$1$, with the age as the coordinate.  The operator and its tables for this weight are in Appendix~\ref{app:weightone}.  What is left is to try it
+on a large model.  If the kernel and the measure
+also apply to within-session attention, then the same geometric object describes
+both cross-session memory and within-session KV management.
+
+
+%% =======================================================================
+\appendix
+\section{Mathematical Proofs}
+\label{app:proofs}
+%% =======================================================================
+
+This appendix states and proves the six theorems.  Longer versions of the
+proofs are in~\cite{fitch2026skv_proofs}.
+
+\subsection{Setup}
+
+\textbf{Objects:} The recency axis is $X = [\epsilon, Y]$, with the Petersson
+measure $d\mu_k = y^{k-2}dy$.  The recency operator is
+$L_k u = -y^{2-k}(y^k u')'$ with Neumann boundary conditions.  The log-recency
+span is $L = \log(Y/\epsilon)$.
+
+Put $t = \log y$ and $Uf = e^{(k-1)t/2}f(e^t)$, and let
+$[a,b] = [\log\epsilon, \log Y]$.  Then $L_k$ becomes
+$-\partial_t^2 + (k{-}1)^2/4$ with the Robin boundary conditions
+$v'(a) = \frac{k-1}{2}v(a)$, $v'(b) = \frac{k-1}{2}v(b)$.
+
+\textbf{Kernel operator:} $T_{\mathrm{PT}}$ is convolution by
+$(2\cosh((t{-}s)/2))^{-k}$ on $L^2([a,b],dt)$, with eigenvalues
+$\sigma_0 > \sigma_1 > \cdots > 0$ and orthonormal eigenfunctions $\psi_n$.
+$T_{K_k}$ has kernel $(y+y')^{-k}$ on $L^2(X,d\mu_k)$.
+
+\textbf{Eigenfunctions of $L_k$:}
+$\lambda_0 = 0$ with $v_0(t) = e^{(k-1)(t-a)/2}$; for $n \geq 1$:
+$\lambda_n = (k{-}1)^2/4 + n^2\pi^2/L^2$ with
+$v_n = \cos(n\pi(t{-}a)/L) + \frac{(k-1)L}{2n\pi}\sin(n\pi(t{-}a)/L)$.
+These are exact: for the eigenvalue $(k{-}1)^2/4 + \mu^2$ the Robin constants
+cancel, leaving $\sin\mu L = 0$.  High-precision shooting confirms them to
+$10^{-15}$.  Below, modes are normalized and $v_n(y)$ denotes $U^{-1}v_n$, so
+$v_0(y)$ is constant.
+
+The Neumann cosines $\varphi_n = \cos(n\pi(t{-}a)/L)$ are test functions with
+normalized overlap
+$\abs{\ip{v_n}{\varphi_n}} = (1 + (k{-}1)^2L^2/4n^2\pi^2)^{-1/2}$.
+The proofs do not use them.
+
+
+\subsection{Theorem 1: Exact accumulation}
+
+Here the history is a step function, with the value $\mathbf{h}_j$ on the interval of
+session~$j$.  In the algorithm $\mathbf{h}_j$ is the mean vector of the session minus the reference.  A sum over the sessions, $\hat{c}_n$, gives
+the projection $c_n$ of the history onto mode~$n$ with no error.
+
+\begin{theorem}{}{accum}
+For the piecewise-constant session shadow
+$g_{\sess} = \sum_j \mathbf{h}_j \mathbf{1}_{[y_{j-1},y_j)}$:
+$\hat{c}_n = \sum_j \mathbf{h}_j
+\int_{y_{j-1}}^{y_j} \psi_n\, y^{k-2}dy = c_n$ exactly, and likewise with
+$v_n$ in place of~$\psi_n$.
+\end{theorem}
+
+\begin{proof}
+The sum is finite, so sum and integral can be interchanged.
+\end{proof}
+
+\noindent This sum already carries the interval masses, so the algorithm needs no other weight.  The
+weights $w_j$ of the next theorem are for sums that take each session at one point~$y_j$.
+
+
+\subsection{Theorem 2: Canonical Petersson weighting}
+
+These are the weights for sessions that are spread along the axis like the
+Petersson measure.
+
+\begin{theorem}{}{canonical}
+Let the $y_j$ be the $(j-\frac12)/N$ quantiles of $\mu_k$ on~$X$.  With the
+Petersson weights
+$w_j = y_j^{2-k}\big/\sum_{j'}y_{j'}^{2-k}$, the sum
+$\sum_j w_j\,\phi(y_j)$ is the mean of $\phi \in C^2(X)$ with respect to $dy$, up
+to $O(\delta^2)$, where $\delta$ is the largest spacing.  Among weights
+proportional to a continuous positive function of $y_j$ they are the only
+ones whose sums tend to that mean for every continuous~$\phi$.
+\end{theorem}
+
+\begin{proof}
+In the variable $s = \mu_k([\epsilon,y])/\mu_k(X)$ the nodes are midpoints and
+$\int \phi\,y^{2-k}\,ds \propto \int\phi\,dy$, so the rate is that of the
+midpoint rule.  Weights $\omega(y_j)$ give the limit
+$\int\phi\,\omega\,d\mu_k/\!\int\omega\,d\mu_k$.  This is the mean for every
+$\phi$ only if $\omega\,y^{k-2}$ is constant.
+\end{proof}
+
+\noindent Sessions equally spaced in time have density $dy/y$ instead.  For them
+the weights $y_j^{k-1}$ give the mean with respect to $d\mu_k$.  These agree with
+the Petersson weights exactly when $k = 3/2$, which is the default
+(\cite{fitch2026shadow}, Remark~4.2).
+
+
+\subsection{Theorem 3: Fidelity hierarchy}
+
+\begin{theorem}{}{hierarchy}
+$F_n = \sigma_n/(\sigma_n + \lambda)$ is strictly decreasing in $n$
+for every $\lambda > 0$.
+\end{theorem}
+
+\begin{proof}
+Since $(y+y')^{-k} = \Gamma(k)^{-1}\int_0^\infty
+s^{k-1}e^{-ys}e^{-y's}\,ds$, the kernel is strictly totally positive:
+every minor with ordered nodes is positive.  By the Gantmacher--Krein
+theorem~\cite{gantmacher_krein1950} its eigenvalues are positive and
+simple, $\sigma_0 > \sigma_1 > \cdots > 0$, and the $n$-th
+eigenfunction has exactly $n$ zeros.  The same holds for
+$T_{\mathrm{PT}}$, whose kernel differs by positive factors in $y$
+and in $y'$: such factors do not change the sign of any minor.  Finally,
+$x/(x+\lambda)$ is strictly increasing in~$x$.
+Details are in~\cite{fitch2026skv_proofs}.
+\end{proof}
+
+
+\subsection{Theorem 4: Truncation error}
+
+Let $\hat{g}$ be the combined shadow and $\hat{g}^{(r)}$ its part in the first $r$
+modes $v_0, \ldots, v_{r-1}$.  The theorem bounds what is left out.
+
+\begin{theorem}{}{trunc}
+For $r \geq 1$ and $\hat{g} \in \mathrm{dom}(L_k)$,
+$\norm{\hat{g} - \hat{g}^{(r)}}^2 \leq
+\lambda_r^{-2}\norm{L_k\hat{g}}^2$ with
+$\lambda_r = (k{-}1)^2/4 + r^2\pi^2/L^2$.
+Error decays as $O(r^{-4})$.
+\end{theorem}
+
+\begin{proof}
+By Parseval, the squared error is the tail $\sum_{n \geq r}\norm{c_n}^2$, and
+$\sum_{n \geq r}\norm{c_n}^2 \leq \lambda_r^{-2}
+\sum_{n \geq r}\lambda_n^2\norm{c_n}^2 \leq
+\lambda_r^{-2}\norm{L_k\hat{g}}^2$, since
+$\lambda_n \geq \lambda_r > 0$ for $n \geq r \geq 1$.
+\end{proof}
+
+\noindent The step shadow of Theorem~\ref{thm:accum} has jumps and is
+not in $\mathrm{dom}(L_k)$.  Its truncation error is $O(r^{-1})$
+(\cite{fitch2026skv_proofs}, \S5).  Both rates are for the squared norm of the
+error, and for the closed-form modes~$v_n$.
+
+
+\subsection{Theorem 5: Ground-state protection}
+
+Split the error $R$ of a reconstruction into its part along $v_0$ and the rest.
+
+\begin{theorem}{}{gap}
+Decompose $R = R_0 v_0 + R_\perp$.  Then:
+(a)~$\norm{R_0} \leq \norm{R}$;
+(b)~$\norm{R_\perp}^2 \leq \lambda_1^{-1}\ip{L_kR}{R}$ for $R$ in the
+form domain of $L_k$;
+(c)~$\lambda_1 \geq (k{-}1)^2/4$;
+(d)~for $r \geq 1$, truncation contributes zero ground-state error.
+\end{theorem}
+
+\begin{proof}
+(a)~This is Bessel's inequality.
+(b)~$\ip{L_kR}{R} = \sum_{n\geq 1}\lambda_n\norm{R_n}^2
+\geq \lambda_1\norm{R_\perp}^2$. (c)~$\lambda_1 = (k{-}1)^2/4 +
+\pi^2/L^2$. (d)~$v_0$ is retained.
+\end{proof}
+
+\noindent This concerns the recency-invariant mode $v_0$.  For subject there
+are two corresponding facts.  Truncation in the basis $\{\psi_n\}$ with
+$r \geq 1$ keeps the coefficient on $\psi_0$ exactly, and $F_0 > F_n$.
+
+
+\subsection{Theorem 6: The spectral symbol}
+
+\begin{theorem}{}{plancherel}
+Let $k > 1$ and $\hat\sigma(\xi) = \abs{\Gamma(k/2+i\xi)}^2/\Gamma(k)$.
+\begin{enumerate}[label=(\alph*),nosep]
+\item On the whole line, $T_{\mathrm{PT}}$ is the unique bounded operator that
+  commutes with translations and has symbol $\hat\sigma$.  It equals $h(L_k)$
+  with $h(\lambda) = \abs{\Gamma(k/2+i\sqrt{\lambda-V_0})}^2/\Gamma(k)$,
+  $V_0 = (k{-}1)^2/4$, and $\hat\sigma$ is strictly decreasing
+  in~$\abs{\xi}$.
+\item On $[a,b]$, $T_{\mathrm{PT}}$ is the compression of that operator.  Its
+  eigenvalues are simple and decay geometrically, and they are strictly
+  ordered by Theorem~\ref{thm:hierarchy}.  It does not commute with $L_k$, and
+  neither does~$T_{K_k}$.
+\item The reproducing kernel spaces of $T_{\mathrm{PT}}$ and $T_{K_k}$ consist
+  of functions analytic in the strip $\abs{\mathrm{Im}\,t} < \pi/2$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)} An operator that commutes with translations is multiplication by its
+symbol on the Fourier side, and the Fourier transform of
+$(2\cosh(u/2))^{-k}$ is $B(\frac k2+i\xi,\frac k2-i\xi) = \hat\sigma(\xi)$, by
+Euler's beta integral.  On the same side $L_k$ is multiplication by $\xi^2+V_0$.
+Monotonicity: $\frac{d}{d\xi}\log\abs{\Gamma(k/2+i\xi)}^2
+= -2\,\mathrm{Im}\,\psi(k/2+i\xi) < 0$ for $\xi > 0$
+(\S\ref{sec:why}).
+
+\emph{(b)} An operator that commutes with $L_k$ has $v_0$ as an eigenvector,
+because the eigenvalues of $L_k$ are simple.  Neither kernel operator does.  The
+kernel of $T_{\mathrm{PT}}$ is symmetric under reflection in the midpoint of
+$[a,b]$, so its eigenfunctions are even or odd about the midpoint, while
+$v_0(t) = e^{(k-1)(t-a)/2}$ is neither.  In the coordinate~$y$, $v_0$ is
+constant, and $T_{K_k}1 = \int_\epsilon^Y (y+y')^{-k}\,y'^{k-2}dy'$ is strictly
+decreasing.  Geometric decay: the kernel is analytic in a neighborhood of
+$[a,b]^2$, so polynomials of degree $n-1$ in one variable approximate it with
+geometrically small error (\cite{fitch2026skv_proofs}, \S7.4, with
+constants).
+
+\emph{(c)} $(y+\bar{y}')^{-k}$ is, up to a constant, the
+reproducing kernel of a weighted Bergman space on
+$\mathrm{Re}\,y > 0$.  So the functions in the space of $T_{K_k}$ extend
+holomorphically to that half-plane, which is the strip
+$\abs{\mathrm{Im}\,t} < \pi/2$ in the coordinate $t = \log y$.  The space of $T_{\mathrm{PT}}$ differs by the factor
+$y^{1/2}$, which is holomorphic there.
+\end{proof}
+
+\begin{remark}[$T_{K_k}$ is not the Green's function of $L_k$]
+$L_k$ has the eigenvalue~$0$, so it has no inverse.  Away from the ground
+state its Green's function has eigenvalues $1/\lambda_n$
+(polynomial decay).  The Eichler kernel eigenvalues decay
+\emph{exponentially}: $\sigma_n \cdot \lambda_n \to 0$.
+Numerically, estimate $\sigma_n$ by $\hat\sigma(n\pi/L)$.  For $k=3/2$, $L=4.6$ and
+$n = 1, \ldots, 5$ this gives $\sigma_n\lambda_n =
+0.35, 0.22, 0.07, 0.02, 0.003$.  So the Eichler kernel is not the
+Green's function.  It is a much stronger low-pass filter, and it
+selects for analytic regularity (Theorem~\ref{thm:plancherel}(c)) rather than
+Sobolev regularity.
+\end{remark}
+
+
+\subsection{Error source summary}
+
+The first row of the table is about the sum in Theorem~\ref{thm:accum}, which is line~10 of the algorithm.  The
+second row is for the point weights of Theorem~\ref{thm:canonical}, which the algorithm does not need.
+
+The last two rows of the table are not proved.  Within-session transfer is
+Hypothesis~\ref{hyp:transfer}.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Source} & \textbf{Bound} & \textbf{Status} & \textbf{Rate} \\
+\midrule
+Projection of the step history & $= 0$ & Exact & --- \\
+Point weights (nodes $\sim \mu_k$) & $\leq C\,\delta^2$ & Proved & $O(\delta^2)$ \\
+Truncation, $\hat{g} \in \mathrm{dom}(L_k)$
+  & $\leq\lambda_r^{-2}\norm{L_k\hat{g}}^2$ ($r \geq 1$) & Proved & $O(r^{-4})$ \\
+Truncation, step shadow & $\leq C/r$ & Proved & $O(r^{-1})$ \\
+Ground-state truncation & $= 0$ ($r \geq 1$) & Exact & --- \\
+Hierarchy ordering & Total positivity & Proved & --- \\
+Decode to text & Uncontrolled & Not proved & --- \\
+Within-session transfer & Decay with distance & Hypothesis & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%% =======================================================================
+\section{The Weight 1}
+\label{app:weightone}
+%% =======================================================================
+
+This appendix has the theorem and the tables for the kernel of weight $k = 1$.  The test of
+\S\ref{sec:conjectural} points to this weight inside a session.  Everything here is about the operator.  We have not
+measured whether a language model reconstructs anything with this kernel, and Hypothesis~\ref{hyp:transfer} stays a
+hypothesis.
+
+Take two points $y$ and $y'$ of the axis.  In \S\ref{sec:modes} they are recencies of sessions, and in the second form
+of Hypothesis~\ref{hyp:transfer} they are ages of tokens.  At weight~1 the kernel is $1/(y+y')$.  Multiplied by
+$(yy')^{1/2}$ it is $(2\cosh((t{-}s)/2))^{-1}$, with $t = \log y$ and $s = \log y'$.  This is $0.5$ for $y = y'$,
+$0.249$ for a ratio of 14 and $0.099$ for a ratio of 100.  At $k = 3/2$ the three values are $0.354$, $0.125$ and
+$0.031$ (\S\ref{sec:modes}).  So the kernel of weight~1 is larger, and it falls more slowly with the ratio.
+
+\subsection{The objects at weight 1}
+
+We use the objects of Appendix~\ref{app:proofs} with $k = 1$.  The measure is $d\mu_1 = dy/y$, which is $dt$ in the
+coordinate $t = \log y$, and the map $U$ has no factor: $Uf = f(e^t)$.  The recency operator is $L_1u = -y(yu')'$ with
+Neumann boundary conditions.  In the coordinate~$t$ it is $-\partial_t^2$ with $v'(a) = v'(b) = 0$.  So the potential
+$(k{-}1)^2/4$ is zero, and the Robin conditions have become Neumann conditions.  The operator $T_{\mathrm{PT}}$ is
+convolution by $(2\cosh((t{-}s)/2))^{-1}$ on $L^2([a,b],dt)$, and $T_{K_1}$ has the kernel $1/(y+y')$ on
+$L^2(X,dy/y)$.  We write $\mathrm{gd}(x) = 2\arctan(\tanh(x/2))$ for the Gudermannian function.  It is the integral
+of $1/\cosh$ from $0$ to~$x$.
+
+\subsection{The theorem}
+
+Theorem~\ref{thm:plancherel} assumes $k > 1$, and its proof uses this in two places.  For $k > 1$ the ground state
+$v_0$ of $L_k$ is neither even nor odd about the midpoint of the history, and the kernel is the reproducing kernel of a
+weighted Bergman space.  At $k = 1$ the ground state is constant, so it is even, and there is no such Bergman space.
+The theorem below says what holds at $k = 1$.  Its proof does these two steps in another way, and it has closed
+formulas where the general weight has none.
+
+\begin{theorem}{}{weightone}
+Let $k = 1$ and $L = b - a = \log(Y/\epsilon)$.
+\begin{enumerate}[label=(\alph*),nosep]
+\item \emph{The whole line.}  On the whole line, $T_{\mathrm{PT}}$ is the unique bounded operator that commutes with
+  translations and has the symbol $\hat\sigma(\xi) = \pi/\cosh(\pi\xi)$.  It equals $h(L_1)$ with
+  $h(\lambda) = \pi/\cosh(\pi\sqrt{\lambda})$.  The symbol is strictly decreasing in $\abs{\xi}$, and the norm of
+  $T_{\mathrm{PT}}$ is $\hat\sigma(0) = \pi$.
+\item \emph{The order.}  On $[a,b]$, $T_{\mathrm{PT}}$ is the compression of that operator.  The kernels of
+  $T_{\mathrm{PT}}$ and of $T_{K_1}$ are strictly totally positive.  So each of the two operators has simple
+  eigenvalues $\sigma_0 > \sigma_1 > \cdots > 0$, its $n$-th eigenfunction has exactly $n$ zeros, and
+  $F_n = \sigma_n/(\sigma_n+\lambda)$ is strictly decreasing in~$n$ for every $\lambda > 0$.
+\item \emph{The size.}  The eigenvalues $\sigma_n$ of $T_{\mathrm{PT}}$ depend on the history only through~$L$.  Each
+  $\sigma_n$ is continuous and strictly increasing in~$L$.  It tends to $0$ as $L \to 0$ and to $\pi$ as
+  $L \to \infty$, and it is smaller than~$\pi$.  For every~$L$,
+  \[
+    \sum_n \sigma_n = \frac{L}{2}, \qquad \sum_n \sigma_n^2 = 2\log\cosh\frac{L}{2}, \qquad
+    \sigma_n \leq \frac{e^L - 1}{2}\,q^n \quad\text{with}\quad q = \frac{e^L-1}{e^L+3} < 1 .
+  \]
+\item \emph{The recency operator.}  $L_1$ has the eigenvalues $\lambda_n = n^2\pi^2/L^2$, $n \geq 0$, with the
+  eigenfunctions $v_n = \cos(n\pi(t{-}a)/L)$, so $v_0 = 1$.  Neither $T_{\mathrm{PT}}$ nor $T_{K_1}$ commutes
+  with~$L_1$.  They take $v_0$ to
+  \[
+    T_{\mathrm{PT}}1 = \mathrm{gd}\Bigl(\frac{t-a}{2}\Bigr) + \mathrm{gd}\Bigl(\frac{b-t}{2}\Bigr), \qquad
+    T_{K_1}1 = \frac1y\,\log\frac{Y(y+\epsilon)}{\epsilon(y+Y)},
+  \]
+  and neither of these functions is constant.
+\item \emph{The space and the filter.}  The reproducing kernel space of $T_{K_1}$ consists of the restrictions to $X$
+  of the functions in the Hardy space $H^2$ of the half-plane $\mathrm{Re}\,y > 0$.  The space of $T_{\mathrm{PT}}$
+  consists of these functions times $y^{1/2}$.  In the coordinate~$t$ both consist of functions analytic in the strip
+  $\abs{\mathrm{Im}\,t} < \pi/2$.  Let $H$ be the space of $T_{\mathrm{PT}}$ on $[a,b]$, and let $g \in L^2([a,b])$.
+  Among all $f \in H$, the filtered function $\sum_n F_n\ip{g}{\psi_n}\psi_n$ is the only one for which
+  $\norm{g-f}^2 + \lambda\norm{f}_H^2$ is smallest.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)}  Write $K(u) = (2\cosh(u/2))^{-1}$ for the kernel, and put $x = e^u$.  Then $K(u) = x^{1/2}/(1+x)$, and
+Euler's beta integral
+$\int_0^\infty x^{p-1}(1+x)^{-p-q}\,dx = B(p,q)$ gives
+\[
+  \int_{-\infty}^{\infty}\frac{e^{-i\xi u}}{2\cosh(u/2)}\,du
+  = B\bigl(\tfrac12 - i\xi,\ \tfrac12 + i\xi\bigr)
+  = \Gamma\bigl(\tfrac12 + i\xi\bigr)\,\Gamma\bigl(\tfrac12 - i\xi\bigr)
+  = \frac{\pi}{\sin\pi(\frac12 + i\xi)} = \frac{\pi}{\cosh(\pi\xi)} ,
+\]
+by the reflection formula $\Gamma(z)\Gamma(1-z) = \pi/\sin\pi z$.  This is the symbol of
+Theorem~\ref{thm:plancherel} at $k = 1$.  The kernel is integrable.  So the convolution is a bounded operator on
+$L^2(\RR)$, it commutes with translations, and its norm is the largest value of the symbol, $\hat\sigma(0) = \pi$.  A
+bounded operator that commutes with translations is multiplication by its symbol on the Fourier side, so the symbol
+determines it.  On the same side $L_1 = -\partial_t^2$ is multiplication by $\xi^2$, and
+$h(\xi^2) = \pi/\cosh(\pi\abs{\xi}) = \hat\sigma(\xi)$.  The function $\cosh$ is strictly increasing on $[0,\infty)$,
+so $\hat\sigma$ is strictly decreasing in $\abs{\xi}$.
+
+\emph{(b)}  For $f$ on $[a,b]$, extended by zero, the convolution at a point $t$ of $[a,b]$ is
+$\int_a^b K(t-s)f(s)\,ds$.  This is $T_{\mathrm{PT}}$ on $[a,b]$.  For the positivity we use Cauchy's
+determinant.  For $0 < x_1 < \cdots < x_n$ and $0 < y_1 < \cdots < y_n$,
+\[
+  \det\Bigl[\frac{1}{x_i + y_j}\Bigr]_{i,j=1}^{n}
+  = \frac{\prod_{i<j}(x_j - x_i)(y_j - y_i)}{\prod_{i,j}(x_i + y_j)} > 0 .
+\]
+So the kernel $1/(y+y')$ is strictly totally positive.  In the coordinate~$t$ the kernel of $T_{K_1}$ is
+$1/(e^t+e^s)$ and that of $T_{\mathrm{PT}}$ is $e^{t/2}e^{s/2}/(e^t+e^s)$.  The map $t \mapsto e^t$ keeps the order of
+the nodes, and the factors $e^{t/2}$ and $e^{s/2}$ multiply a minor by a positive number.  So both kernels are
+strictly totally positive on $[a,b]$, and they are continuous and symmetric.  The Gantmacher--Krein
+theorem~\cite{gantmacher_krein1950} gives the simple positive eigenvalues and the zeros of the eigenfunctions, as in
+the proof of Theorem~\ref{thm:hierarchy}.  Finally, $x/(x+\lambda)$ is strictly increasing in~$x$.
+
+\emph{(c)}  The kernel depends only on $t - s$, so moving the interval does not change the eigenvalues, and we take
+$[a,b] = [0,L]$.  The first three sentences of~(c) are Theorem~5.9(c)
+of~\cite{fitch2026shadow} at $k = 1$.  We prove them here, because at this weight the proof is short.
+
+\emph{The two sums.}  The operator is positive and its kernel is continuous, so by Mercer's
+theorem~\cite{mercer1909} its trace is $\sum_n\sigma_n = \int_0^L K(0)\,dt = L/2$.  The sum of the squares is the
+integral of the squared kernel,
+\[
+  \sum_n\sigma_n^2 = \int_0^L\!\!\int_0^L K(t-s)^2\,dt\,ds = 2\int_0^L \frac{(L-u)\,du}{4\cosh^2(u/2)}
+  = \int_0^L \tanh\frac u2\,du = 2\log\cosh\frac L2 .
+\]
+The third step is an integration by parts with $\frac{d}{du}\tanh(u/2) = 1/(2\cosh^2(u/2))$.
+
+\emph{Small and large $L$.}  By the first sum $\sigma_n \leq L/2$, so $\sigma_n \to 0$ as $L \to 0$.  The map
+$f \mapsto L^{1/2}f(Lx)$ takes $L^2([0,L])$ isometrically onto $L^2([0,1])$.  It takes $T_{\mathrm{PT}}$ to the
+operator with the kernel $L\,K(L(x-x'))$ on $[0,1]$.  This kernel depends continuously on~$L$ in the supremum norm,
+and an eigenvalue changes by at most the norm of the change of the operator.  So $\sigma_n$ is continuous in~$L$.
+For a unit vector $\varphi$ in $L^2([0,L])$, extended by zero,
+$\ip{T_{\mathrm{PT}}\varphi}{\varphi} = \frac{1}{2\pi}\int\hat\sigma\,\abs{\hat\varphi}^2\,d\xi < \pi$, because
+$\hat\sigma(\xi) < \pi$ for $\xi \neq 0$ and $\frac{1}{2\pi}\int\abs{\hat\varphi}^2\,d\xi = 1$.  With
+$\varphi = \psi_0$ this gives $\sigma_0 < \pi$.  For the limit, fix $n$ and take orthonormal functions
+$g_0, \ldots, g_n$ in $L^2([0,1])$.  On their span the quadratic form of the operator on $[0,1]$ has the matrix
+$\int_0^1\!\int_0^1 L\,K(L(x-x'))\,g_i(x)\,g_j(x')\,dx\,dx'$.  The functions $L\,K(Lu)$ have the integral~$\pi$ and
+concentrate at $u = 0$ as $L \to \infty$.  So the convolution of $g_j$ with them tends to $\pi g_j$ in $L^2$, and the
+matrix tends to $\pi$ times the unit matrix.  By the min--max principle $\sigma_n$ is at least the smallest eigenvalue
+of this matrix, so $\sigma_n \to \pi$.
+
+\emph{Growth.}  Let $L < L'$, and extend functions on $[0,L]$ by zero to $[0,L']$.  Let $V$ be the span of the first
+$n+1$ eigenfunctions for~$L$.  On $V$ the quadratic form for $L'$ is the one for~$L$, which is at least
+$\sigma_n(L)\norm{\cdot}^2$.  So $\sigma_n(L') \geq \sigma_n(L)$ by min--max.  Suppose the two are equal.  Take
+$\varphi \neq 0$ in $V$ orthogonal to the first $n$ eigenfunctions for~$L'$.  Its Rayleigh quotient for $L'$ is at most
+$\sigma_n(L')$ and at least $\sigma_n(L)$, so it is $\sigma_n(L')$, and $\varphi$ is an eigenfunction for~$L'$.  Then
+$\varphi(t) = \sigma_n(L')^{-1}\int_0^{L'}K(t-s)\varphi(s)\,ds$ is real analytic in~$t$, because $K$ is analytic in the
+strip $\abs{\mathrm{Im}\,u} < \pi$.  But $\varphi$ vanishes on $(L,L')$, so $\varphi = 0$, a contradiction.
+
+\emph{The bound.}  The map $(Wf)(y) = y^{-1/2}f(\log y)$ takes $L^2([a,b],dt)$ isometrically onto $L^2(X,dy)$, and
+$W\,T_{\mathrm{PT}}\,W^{-1}$ is the operator $C$ with the kernel $1/(y+y')$ on $L^2(X,dy)$.  Let
+$c = (\epsilon+Y)/2$.  For $y, y' \in X$,
+\[
+  \frac{1}{y+y'} = \sum_{m=0}^{\infty}\frac{(-1)^m(y'-c)^m}{(y+c)^{m+1}},
+  \qquad \frac{\abs{y'-c}}{y+c} \leq \frac{Y-\epsilon}{Y+3\epsilon} = q .
+\]
+The first $n$ terms are the kernel of an operator $C_n$ of rank at most~$n$.  The rest is at most
+$q^n/((1-q)(\epsilon+c)) = q^n/(2\epsilon)$ in absolute value, so
+$\norm{C - C_n} \leq (Y-\epsilon)\,q^n/(2\epsilon)$.  The span of the first $n+1$ eigenfunctions of $C$ contains a unit
+vector $f$ with $C_nf = 0$, and $\norm{(C-C_n)f} = \norm{Cf} \geq \sigma_n$.  With $Y = \epsilon e^L$ this is the
+bound.
+
+\emph{(d)}  The Neumann problem for $-\partial_t^2$ on $[a,b]$ has the eigenfunctions $\cos(n\pi(t{-}a)/L)$ with the
+eigenvalues $n^2\pi^2/L^2$, and they are complete.  These are the formulas of Appendix~\ref{app:proofs} at $k = 1$:
+the sine term of $v_n$ has the factor $k-1$, and $v_0 = e^{(k-1)(t-a)/2} = 1$.  The eigenvalues are simple, so an
+operator that commutes with $L_1$ has $v_0 = 1$ as an eigenvector.  The substitution $x = (t-s)/2$ gives
+\[
+  T_{\mathrm{PT}}1 = \int_a^b\frac{ds}{2\cosh((t-s)/2)} = \int_{(t-b)/2}^{(t-a)/2}\frac{dx}{\cosh x}
+  = \mathrm{gd}\Bigl(\frac{t-a}{2}\Bigr) + \mathrm{gd}\Bigl(\frac{b-t}{2}\Bigr).
+\]
+Its derivative is $\frac12\bigl(1/\cosh((t{-}a)/2) - 1/\cosh((b{-}t)/2)\bigr)$, which is positive before the midpoint
+and negative after it.  So $T_{\mathrm{PT}}1$ is not constant: it is $\mathrm{gd}(L/2)$ at the two ends and
+$2\,\mathrm{gd}(L/4)$ at the midpoint.  For $L = 4.61$ these are $1.37$ and $1.92$.  For the other operator, partial
+fractions give
+\[
+  T_{K_1}1 = \int_\epsilon^Y\frac{1}{y+y'}\,\frac{dy'}{y'}
+  = \frac1y\int_\epsilon^Y\Bigl(\frac1{y'} - \frac1{y+y'}\Bigr)dy'
+  = \frac1y\,\log\frac{Y(y+\epsilon)}{\epsilon(y+Y)} ,
+\]
+and the first integral is strictly decreasing in~$y$.  The argument of Theorem~\ref{thm:plancherel}(b) with even and
+odd functions cannot be used here: at $k = 1$ every $v_n$ is even or odd about the midpoint, as every $\psi_n$ is.
+
+\emph{(e)}  For $y > 0$ let $e_y(s) = e^{-ys}$, a function in $L^2((0,\infty),ds)$.  Then
+$\ip{e_y}{e_{y'}} = \int_0^\infty e^{-(y+y')s}\,ds = 1/(y+y')$.  The space with the reproducing kernel
+$\ip{e_y}{e_{y'}}$ consists of the functions $f(y) = \ip{g}{e_y} = \int_0^\infty g(s)\,e^{-ys}\,ds$ with
+$g \in L^2(0,\infty)$, and the norm of $f$ is the smallest norm of such a~$g$.  These integrals converge for
+$\mathrm{Re}\,y > 0$ and are holomorphic there.  By the Paley--Wiener theorem they are exactly the functions of the
+Hardy space $H^2$ of this half-plane~\cite{hoffman1962}.  The map $y = e^t$ takes the strip
+$\abs{\mathrm{Im}\,t} < \pi/2$ onto the half-plane.  The kernel of $T_{\mathrm{PT}}$ is $(yy')^{1/2}/(y+y')$, so its
+space is the same one multiplied by $y^{1/2} = e^{t/2}$.  The weighted Bergman space in the proof of
+Theorem~\ref{thm:plancherel}(c) has the weight $(\mathrm{Re}\,y)^{k-2}$.  At $k = 1$ its norm is infinite for every
+$f \neq 0$ above, because $\int\abs{f(x+iv)}^2\,dv = 2\pi\int_0^\infty\abs{g(s)}^2e^{-2xs}\,ds$ does not tend to $0$
+as $x \to 0$.
+
+\emph{The filter.}  Since $\hat\sigma > 0$, we have
+$\ip{T_{\mathrm{PT}}\varphi}{\varphi} = \frac1{2\pi}\int\hat\sigma\,\abs{\hat\varphi}^2\,d\xi > 0$ for
+$\varphi \neq 0$.  So $T_{\mathrm{PT}}$ is injective, and the $\psi_n$ are an orthonormal basis of $L^2([a,b])$.  By
+Mercer's theorem the kernel is $\sum_n\sigma_n\psi_n(t)\psi_n(s)$, with uniform convergence.  So $H$ is the set of
+the functions $f = \sum_na_n\psi_n$ with $\sum_na_n^2/\sigma_n < \infty$, and
+$\norm{f}_H^2 = \sum_na_n^2/\sigma_n$.  The reason is that with this inner product
+$\ip{f}{K(\cdot - s)}_H = \sum_na_n\psi_n(s) = f(s)$, and a kernel has only one such space.  Write
+$g = \sum_ng_n\psi_n$.  Then
+\[
+  \norm{g-f}^2 + \lambda\norm{f}_H^2 = \sum_n\Bigl((g_n-a_n)^2 + \frac{\lambda}{\sigma_n}\,a_n^2\Bigr),
+\]
+and the $n$-th term is smallest exactly at $a_n = \sigma_ng_n/(\sigma_n+\lambda) = F_ng_n$.  This $f$ is in $H$,
+because $F_n^2/\sigma_n \leq 1/(4\lambda)$.
+\end{proof}
+
+\noindent The bound for $\sigma_n$ in part~(c) is far from sharp.  For $L = 4.61$ it has $q = 0.96$, and the computed
+ratios $\sigma_{n+1}/\sigma_n$ go from $0.26$ at $n = 0$ down to $0.19$ at $n = 7$.
+
+The five theorems before Theorem~\ref{thm:plancherel} do not assume $k > 1$.  At $k = 1$ they read as follows.
+
+\begin{proposition}{}{weightone_bounds}
+Let $k = 1$.
+\begin{enumerate}[label=(\alph*),nosep]
+\item Theorems~\ref{thm:accum}, \ref{thm:canonical} and~\ref{thm:hierarchy} hold as they are stated.  In
+  Theorem~\ref{thm:canonical} the nodes are $y_j = \epsilon\,(Y/\epsilon)^{(j-1/2)/N}$ and the weights are
+  $w_j = y_j\big/\sum_{j'}y_{j'}$.
+\item \emph{Truncation.}  For $r \geq 1$ and $\hat g \in \mathrm{dom}(L_1)$,
+  $\norm{\hat g - \hat g^{(r)}}^2 \leq \bigl(L/(r\pi)\bigr)^4\,\norm{L_1\hat g}^2$.
+\item \emph{Ground state.}  Decompose $R = R_0v_0 + R_\perp$.  Then $\norm{R_0} \leq \norm{R}$, and
+  $\norm{R_\perp}^2 \leq (L^2/\pi^2)\,\ip{L_1R}{R}$ for $R$ in the form domain of~$L_1$, with equality for $R = v_1$.
+  For $r \geq 1$, truncation contributes zero ground-state error.
+\item \emph{Lower bounds.}  If $Y \leq 1$, then $\sigma_n(T_{K_1}) \geq \sigma_n(T_{\mathrm{PT}})$ for every~$n$.  So at
+  the same $\lambda$ the fidelities of $T_{\mathrm{PT}}$ are lower bounds for those of $T_{K_1}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+\emph{(a)}  The proofs of Theorems~\ref{thm:accum} and~\ref{thm:canonical} do not use the value of~$k$.  The nodes
+are the quantiles of $dy/y$, which are equally spaced in $\log y$.  Theorem~\ref{thm:hierarchy} at $k = 1$ is
+Theorem~\ref{thm:weightone}(b).
+
+\emph{(b), (c)}  These are Theorems~\ref{thm:trunc} and~\ref{thm:gap} with $\lambda_n = n^2\pi^2/L^2$
+(Theorem~\ref{thm:weightone}(d)).  Their proofs use only Parseval's identity for the basis $v_n$ and
+$\lambda_n \geq \lambda_r > 0$ for $n \geq r \geq 1$.  For $R = v_1$ we have $R_\perp = v_1$ and
+$\ip{L_1v_1}{v_1} = (\pi^2/L^2)\norm{v_1}^2$.
+
+\emph{(d)}  In the coordinate~$t$ the kernel of $T_{K_1}$ is
+$1/(e^t+e^s) = e^{-t/2}\,(2\cosh((t{-}s)/2))^{-1}\,e^{-s/2}$.  So $T_{K_1} = D\,T_{\mathrm{PT}}\,D$ with $D = e^{-t/2}$,
+and $D \geq 1$ on $[a,b]$ because $b = \log Y \leq 0$.  Let $W$ be the span of $\psi_0, \ldots, \psi_n$.  For
+$f = D^{-1}g$ with $g \in W$,
+\[
+  \ip{T_{K_1}f}{f} = \ip{T_{\mathrm{PT}}g}{g} \geq \sigma_n(T_{\mathrm{PT}})\norm{g}^2
+  \geq \sigma_n(T_{\mathrm{PT}})\norm{f}^2 ,
+\]
+because $\norm{f} = \norm{D^{-1}g} \leq \norm{g}$.  These $f$ form a space of dimension $n+1$, so
+$\sigma_n(T_{K_1}) \geq \sigma_n(T_{\mathrm{PT}})$ by min--max.
+\end{proof}
+
+\noindent The folder \texttt{lean/ShadowTokens} of the repository \href{https://github.com/johnzfitch/lean-proofs}{\texttt{lean-proofs}} has Lean proofs of the
+theorems of Appendix~\ref{app:proofs}, with $k$ as a parameter.  Theorems~\ref{thm:accum}, \ref{thm:canonical},
+\ref{thm:trunc} and~\ref{thm:gap} are proved there for every real~$k$.  Theorem~\ref{thm:hierarchy},
+Theorem~\ref{thm:plancherel}(a) and~(c) and the lower bounds of Remark~\ref{rem:conservative} are proved for every
+$k > 0$.  So are these facts about $T_{\mathrm{PT}}$ on $[a,b]$: every $\sigma_n$ is smaller than $\hat\sigma(0)$,
+depends only on~$L$, grows strictly with~$L$ and tends to $\hat\sigma(0)$, and the $\sigma_n$ decay geometrically.
+For every $k > 0$ it is also proved that neither $T_{K_k}$ nor $T_{\mathrm{PT}}$ commutes with~$L_k$ on
+$[a,b]$.  So at $k = 1$ these statements are checked by machine.  For $T_{\mathrm{PT}}$ the case $k = 1$ has a proof of
+its own, in \texttt{WeightOne.lean}: $T_{\mathrm{PT}}1$ is larger at the midpoint than at the left end, as in
+Theorem~\ref{thm:weightone}(d).  Two more facts
+are in other folders: the formula $|\Gamma(\tfrac12+i\xi)|^2=\pi/\cosh(\pi\xi)$ in \texttt{lean/NAKFractions}, and the sum
+of the $\sigma_n$ for every $k>0$ in \texttt{lean/KernelCertificates}.  The other closed formulas of
+Theorem~\ref{thm:weightone}, the second sum, the constants of the bound in part~(c) and part~(e) are not in Lean.  The
+script at the end of this appendix checks the formulas numerically.
+
+\subsection{What is different at weight 1}
+
+The order of the modes is the same at both weights.  These five things are different.
+
+\emph{The measure.}  The measure $dy/y$ gives every doubling of~$y$ the same mass, $\log 2 = 0.69$.  At $k = 3/2$
+the measure $y^{-1/2}dy$ gives the doubling from $\frac12$ to~$1$ the mass $0.59$, and the doubling from
+$\frac1{200}$ to $\frac1{100}$ the mass $0.059$.  Sessions that are equally spaced in time have the density $dy/y$
+(text after Theorem~\ref{thm:canonical}).  At weight~1 this is the Petersson measure itself.  So in the sum of
+Theorem~\ref{thm:accum} such sessions all have the same mass, and equal weights give the mean with respect
+to~$d\mu_1$.  The Petersson weights of Theorem~\ref{thm:canonical} are proportional to~$y_j$ and give the mean with
+respect to~$dy$.  The two kinds of weights agree only at $k = 3/2$.
+
+\emph{The recency operator.}  Its modes $v_n$ are plain cosines in~$t$, and $v_0$ is constant in~$t$ as well as
+in~$y$.  The gap above the ground state is $\lambda_1 = \pi^2/L^2$.  At $k = 3/2$ the gap is at least $1/16$ for every
+history (\S\ref{sec:why}).  At $k = 1$ it has no lower bound that is free of~$L$.  The constant $1/\lambda_1$ of
+Proposition~\ref{prop:weightone_bounds}(c) is $2.15$ for $L = 4.61$ and $10.1$ for $L = 10$.  At $k = 3/2$ the two
+constants are $1.90$ and $6.20$, and no history has more than~$16$.
+
+\emph{The symbol.}  It is the elementary function $\pi/\cosh(\pi\xi)$.  On long histories every $\sigma_n$ tends to
+$\pi \approx 3.14$, and not to $1.69$.  So a level $\lambda$ between $1.69$ and $3.14$ resolves modes at weight~1 and
+none at weight $3/2$.  Figure~\ref{fig:symbols} shows the two symbols.  They cross at $\xi = 0.82$, where both are
+$0.47$.  For a level~$\lambda$, draw a horizontal line at this height.  It meets a curve at the frequency
+$\xi_\lambda$, and on a long history one more resolved mode costs $\pi/\xi_\lambda$ in~$L$
+(\cite{fitch2026shadow}, Theorem~5.9, which is stated for every $k > 0$).  So for $\lambda$ below $0.47$ a long
+history resolves fewer modes at weight~1, and for $\lambda$ above $0.47$ it resolves more.  At weight~1 there is a
+formula, $\xi_\lambda = \mathrm{arccosh}(\pi/\lambda)/\pi$.  At $\lambda = 0.1$ one more mode costs $2.38$, against
+$2.23$ at $k = 3/2$.  At $\lambda = 1$ it costs $5.45$, against $6.47$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[es plot, width=10.5cm, height=5.6cm,
+  xlabel={frequency $\xi$}, ylabel={symbol $\hat\sigma(\xi)$},
+  xmin=0, xmax=2, xtick={0,0.5,1,1.5,2}, ymin=0, ymax=3.4, ytick={0,1,1.69,3.14},
+  yticklabels={0,1,1.69,$\pi$},
+  legend style={at={(0.97,0.95)}, anchor=north east}]
+\addplot[esPlotBlue, line width=1.2pt, smooth] coordinates
+  {(0.00,3.1416) (0.10,2.9927) (0.20,2.6094) (0.30,2.1256) (0.40,1.6543) (0.50,1.2520) (0.60,0.9325) (0.70,0.6883)
+   (0.80,0.5056) (0.90,0.3704) (1.00,0.2710) (1.10,0.1981) (1.20,0.1448) (1.30,0.1058) (1.40,0.0773) (1.50,0.0564)
+   (1.60,0.0412) (1.70,0.0301) (1.80,0.0220) (1.90,0.0161) (2.00,0.0117)};
+\addlegendentry{$k = 1$: $\pi/\cosh(\pi\xi)$}
+\addplot[esPlotAmber, line width=1.2pt, smooth] coordinates
+  {(0.00,1.6944) (0.10,1.6522) (0.20,1.5345) (0.30,1.3644) (0.40,1.1693) (0.50,0.9729) (0.60,0.7911) (0.70,0.6320)
+   (0.80,0.4981) (0.90,0.3885) (1.00,0.3006) (1.10,0.2311) (1.20,0.1768) (1.30,0.1347) (1.40,0.1023) (1.50,0.0774)
+   (1.60,0.0585) (1.70,0.0440) (1.80,0.0331) (1.90,0.0249) (2.00,0.0186)};
+\addlegendentry{$k = 3/2$: $\abs{\Gamma(\frac34+i\xi)}^2/\Gamma(\frac32)$}
+\addplot[esPlotGrey, only marks, mark=*, mark size=1.8pt, forget plot] coordinates {(0.823,0.4708)};
+\end{axis}
+\end{tikzpicture}
+\caption{The symbols of the kernels of weight $1$ and $3/2$.  The dot is the crossing at $\xi = 0.82$.  To its left
+the kernel of weight~1 damps less, and to its right it damps more.}
+\label{fig:symbols}
+\end{figure}
+
+\emph{The two sets of modes.}  The cosines $v_n$ are closer to the modes $\psi_n$.  At $L = \log 100$ the overlaps
+$\abs{\ip{v_n}{\psi_n}}$ for $n = 0, \ldots, 4$ are $0.995$, $0.9997$, $0.991$, $0.980$ and $0.949$.  At $k = 3/2$
+they are $0.935$, $0.937$, $0.974$, $0.977$ and $0.956$.  At $k = 3/2$ the mode $v_0$ is no longer the best-kept mode
+of $L_k$ on long histories (\S\ref{sec:modes}).  At $k = 1$ we computed the fidelities of $v_0$, $v_1$ and $v_2$ at
+$\lambda = 0.1$ for $L = 2.66$, $4.61$, $10$, $20$ and~$40$, and $v_0$ was kept best each time.  This is a
+computation.  The Lean library proves, for every $k > 0$, that $v_0$ is kept best on short enough histories.  We have
+no proof for all~$L$.
+
+\emph{The representation.}  Item~2 of the list in \S\ref{sec:why} reads the kernel as a matrix coefficient of the
+discrete series of weight~$k$.  At $k = 1$ this coefficient is $(\cosh(u/2))^{-1}$.  It is not square-integrable over
+the group, and the representation is a limit of the discrete series~\cite{knapp1986}.  It acts on the Hardy space of
+Theorem~\ref{thm:weightone}(e).
+
+\subsection{The tables for weight 1}
+
+The four tables below have the format of \S\ref{sec:tables}, with the level $\lambda$ in the first line.  A row is one history length~$L$, and the numbers are
+the fidelities $F_0$ to $F_3$ of $T_{\mathrm{PT}}$ on $L^2([-L,0],dt)$, now at $k = 1$.  In the second form of
+Hypothesis~\ref{hyp:transfer} the coordinate $y$ is the age of a token, and $e^L$ is the ratio of the largest age in
+the window to the smallest.  If the ages go from $1$ to $1000$, this is the row $L = 6.91$.  We have not tested this
+reading on a model.
+
+Here is one row by hand, for $\lambda = 0.1$ and $L = 2.66$.  The first three eigenvalues are $\sigma_0 = 1.179$,
+$\sigma_1 = 0.137$ and $\sigma_2 = 0.0128$.  So $F_0 = 1.179/1.279 = 0.922$, $F_1 = 0.137/0.237 = 0.578$ and
+$F_2 = 0.0128/0.1128 = 0.113$.  At $k = 3/2$ the same row has $0.888$, $0.569$ and $0.134$.
+
+% weight 1, lambda = 0.01
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\multicolumn{7}{@{}l@{}}{Light compression, $\lambda = 0.01$, $k = 1$} \\[3pt]
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .972 & .249 & .003 & .000 & subject \\
+1.50 &     4 & .986 & .755 & .096 & .004 & +direction \\
+2.66 &    14 & .992 & .932 & .561 & .103 & +location \\
+4.61 &   100 & .994 & .978 & .903 & .648 & +fine detail \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% weight 1, lambda = 0.1
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\multicolumn{7}{@{}l@{}}{Moderate compression, $\lambda = 0.1$, $k = 1$} \\[3pt]
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .774 & .032 & .000 & .000 & subject only \\
+1.50 &     4 & .878 & .236 & .011 & .000 & subject only \\
+2.66 &    14 & .922 & .578 & .113 & .011 & +direction \\
+4.61 &   100 & .946 & .817 & .481 & .156 & +direction \\
+6.91 &  1000 & .956 & .897 & .743 & .476 & +location \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% weight 1, lambda = 0.5
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\multicolumn{7}{@{}l@{}}{Heavy compression, $\lambda = 0.5$, $k = 1$} \\[3pt]
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .406 & .007 & .000 & .000 & --- \\
+2.66 &    14 & .702 & .215 & .025 & .002 & subject \\
+4.61 &   100 & .777 & .472 & .156 & .036 & subject \\
+6.91 &  1000 & .812 & .636 & .366 & .154 & +direction \\
+10.0 & 22026 & .833 & .734 & .562 & .359 & +location \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% weight 1, lambda = 1.0
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrl@{}}
+\multicolumn{7}{@{}l@{}}{Extreme compression, $\lambda = 1.0$, $k = 1$} \\[3pt]
+\toprule
+$L$ & $e^L$ & $F_0$ & $F_1$ & $F_2$ & $F_3$ & Resolved \\
+\midrule
+0.69 &     2 & .255 & .003 & .000 & .000 & --- \\
+2.66 &    14 & .541 & .120 & .013 & .001 & subject \\
+4.61 &   100 & .635 & .309 & .085 & .018 & subject \\
+6.91 &  1000 & .684 & .466 & .224 & .083 & subject \\
+10.0 & 22026 & .714 & .580 & .391 & .219 & +direction \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Compare these with the tables of \S\ref{sec:tables}, row by row.  Subject is kept better at weight~1 in every row:
+$F_0$ is larger by $0.003$ to $0.12$.  Direction is kept better from $L = 2.66$ on, and location from $L = 6.91$ on.
+In the shorter rows their eigenvalues are smaller than at $k = 3/2$, and the eigenvalue of mode~3 is smaller in every
+row.  This is what Figure~\ref{fig:symbols} shows.  The kernel of weight~1 damps slow variation less and fast
+variation more, and on a longer history a mode varies more slowly.
+
+The last column changes in four rows.  At $\lambda = 0.1$ the rows $L = 4.61$ and $L = 6.91$ resolve one mode fewer
+than at $k = 3/2$.  At $\lambda = 1.0$ the rows $L = 2.66$ and $L = 10.0$ resolve one mode more.  There subject is
+resolved from $L \approx 2.2$ on and direction from $L \approx 7.6$ on, where $k = 3/2$ needs $L \approx 3.8$ and
+$L \approx 10.3$.
+
+The number $r$ of modes with $\sigma_n \geq \lambda$, as in \S\ref{sec:howmany}, is at $k = 1$:
+
+% weight 1, number of modes
+\begin{center}\footnotesize
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$L$ & $\lambda = 0.01$ & $0.05$ & $0.1$ & $0.25$ & $0.5$ & $1.0$ \\
+\midrule
+0.69 & 1 & 1 & 1 & 1$^*$ & 0 & 0 \\
+1.50 & 2 & 1 & 1 & 1 & 1$^*$ & 0 \\
+2.66 & 3 & 2 & 2 & 1 & 1 & 1$^*$ \\
+4.61 & 4 & 3 & 2$^*$ & 2 & 1 & 1 \\
+6.91 & 5$^*$ & 4 & 3$^*$ & 3 & 2 & 1 \\
+10.0 & 7$^*$ & 6 & 5 & 4 & 3 & 2$^*$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent A star marks the eight numbers that differ from the table of \S\ref{sec:howmany}.  The four with
+$\lambda \leq 0.1$ are smaller by one, and the four with $\lambda \geq 0.25$ are larger by one.  At $\lambda = 0.1$ the
+modes $0$ to $3$ become resolved at $L = 0.20$, $2.34$, $4.72$ and $7.11$.  At $k = 3/2$ these lengths are $0.28$,
+$2.36$, $4.59$ and $6.82$.
+
+The script \texttt{code/weight\_one\_tables.py}, stored with this paper together with its output, computes these
+tables with 34 digits.  First it computes the four tables of \S\ref{sec:tables} and the table of \S\ref{sec:howmany}
+again, and all 112 numbers agree with the printed ones.  The eigenvalues change by less than $10^{-18}$ between 40 and
+60 quadrature nodes, and they satisfy the two sums of Theorem~\ref{thm:weightone}(c) to 29 digits.  The script also
+checks the other formulas of the theorem and computes the numbers of this appendix.  It uses no language model.
+
+
+%% =======================================================================
+\section*{Acknowledgments}
+%% =======================================================================
+
+This paper was developed in close collaboration with Claude
+(Anthropic).  Claude contributed the shadow accumulator design,
+the mode-semantics mapping (subject/direction/location), the
+composability analysis, and the computed fidelity tables.  It
+identified the axis separation between proved cross-session
+results and conjectural within-session extensions, and insisted
+on maintaining this boundary throughout.  Three instances of Claude
+contributed to the paper series. Two of them worked in parallel on the
+final versions and checked each other's mathematics. The review of December 2026
+still found errors in this paper, and they are corrected here.
+
+The mathematical claims are the author's responsibility.  But the
+thinking that produced them was genuinely collaborative, and it
+would be dishonest to pretend otherwise.
+
+In December 2026 Anthropic's Claude, through Claude Code, reviewed this paper and corrected what
+the review showed to be wrong. On 25~December 2026, at the author's request, it rewrote the text
+to make it simpler to read. Algorithm~\ref{alg:pipeline} in its present form, and the script and
+the numbers in the folder \texttt{code}, are by Claude. Claude also wrote the programs of
+the experiments on GPT-2 small, Pythia-160m and BLOOM-560m, ran them on the same day, and wrote the text on their results. On 26~December 2026, after a question of the author,
+it found that its program had taken a mean over the wrong query positions. It ran the test again on five models and stated the second form of the kernel in Hypothesis~\ref{hyp:transfer}.
+
+
+%% =======================================================================
+\small
+\let\OLDthebibliography\thebibliography
+\renewcommand\thebibliography[1]{%
+  \OLDthebibliography{#1}%
+  \setlength{\itemsep}{2pt plus 1pt minus 1pt}%
+  \setlength{\parsep}{0pt}%
+}
+\bibliographystyle{amsplain}
+\bibliography{shadow_series}
+
+\end{document}

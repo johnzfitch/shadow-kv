@@ -1,0 +1,482 @@
+{
+ "heads": [
+  {
+   "shape": "uniform",
+   "rate": 0,
+   "noise": 0.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.121,
+     "power": 0.084,
+     "exponential": 0.076,
+     "two": 0.032
+    },
+    "falls_by": 4.14,
+    "slope": 0.24
+   },
+   "fixed": {
+    "best": "flat",
+    "errors": {
+     "recency": 0.0,
+     "power": 0.0,
+     "exponential": 0.0,
+     "two": 0.0
+    },
+    "falls_by": 1.0,
+    "slope": -0.0
+   }
+  },
+  {
+   "shape": "uniform",
+   "rate": 0,
+   "noise": 1.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.122,
+     "power": 0.09,
+     "exponential": 0.08,
+     "two": 0.043
+    },
+    "falls_by": 4.06,
+    "slope": 0.24
+   },
+   "fixed": {
+    "best": "flat",
+    "errors": {
+     "recency": 0.032,
+     "power": 0.032,
+     "exponential": 0.032,
+     "two": 0.032
+    },
+    "falls_by": 0.98,
+    "slope": -0.0
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.01,
+   "noise": 0.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.12,
+     "power": 0.429,
+     "exponential": 0.062,
+     "two": 0.051
+    },
+    "falls_by": 20.65,
+    "slope": 0.37
+   },
+   "fixed": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.001,
+     "power": 0.434,
+     "exponential": 0.129,
+     "two": 0.129
+    },
+    "falls_by": 10.91,
+    "slope": 0.25
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.01,
+   "noise": 1.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.112,
+     "power": 0.437,
+     "exponential": 0.062,
+     "two": 0.061
+    },
+    "falls_by": 18.73,
+    "slope": 0.36
+   },
+   "fixed": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.026,
+     "power": 0.434,
+     "exponential": 0.133,
+     "two": 0.133
+    },
+    "falls_by": 10.62,
+    "slope": 0.24
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.05,
+   "noise": 0.0,
+   "all": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.046,
+     "power": 2.627,
+     "exponential": 0.223,
+     "two": 0.223
+    },
+    "falls_by": 6387829.49,
+    "slope": 1.96
+   },
+   "fixed": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.026,
+     "power": 2.637,
+     "exponential": 0.248,
+     "two": 0.248
+    },
+    "falls_by": 5752250.58,
+    "slope": 1.94
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.05,
+   "noise": 1.0,
+   "all": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.039,
+     "power": 2.629,
+     "exponential": 0.234,
+     "two": 0.234
+    },
+    "falls_by": 6243273.02,
+    "slope": 1.95
+   },
+   "fixed": {
+    "best": "recency",
+    "errors": {
+     "recency": 0.026,
+     "power": 2.642,
+     "exponential": 0.264,
+     "two": 0.264
+    },
+    "falls_by": 5542793.17,
+    "slope": 1.93
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.2,
+   "noise": 0.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 1.055,
+     "power": 9.875,
+     "exponential": 1.054,
+     "two": 0.175
+    },
+    "falls_by": 1.4747968303035881e+27,
+    "slope": 8.14
+   },
+   "fixed": {
+    "best": "two",
+    "errors": {
+     "recency": 1.055,
+     "power": 9.876,
+     "exponential": 1.054,
+     "two": 0.177
+    },
+    "falls_by": 1.4553562892249493e+27,
+    "slope": 8.14
+   }
+  },
+  {
+   "shape": "recency",
+   "rate": 0.2,
+   "noise": 1.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 1.035,
+     "power": 9.893,
+     "exponential": 1.043,
+     "two": 0.207
+    },
+    "falls_by": 1.2746616755791423e+27,
+    "slope": 8.11
+   },
+   "fixed": {
+    "best": "two",
+    "errors": {
+     "recency": 1.034,
+     "power": 9.895,
+     "exponential": 1.044,
+     "two": 0.211
+    },
+    "falls_by": 1.2467749702501328e+27,
+    "slope": 8.11
+   }
+  },
+  {
+   "shape": "exponential",
+   "rate": 0.02,
+   "noise": 0.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.252,
+     "power": 1.384,
+     "exponential": 0.034,
+     "two": 0.009
+    },
+    "falls_by": 9016.77,
+    "slope": 1.19
+   },
+   "fixed": {
+    "best": "two",
+    "errors": {
+     "recency": 0.224,
+     "power": 1.393,
+     "exponential": 0.007,
+     "two": 0.0
+    },
+    "falls_by": 7858.12,
+    "slope": 1.16
+   }
+  },
+  {
+   "shape": "exponential",
+   "rate": 0.02,
+   "noise": 1.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.251,
+     "power": 1.382,
+     "exponential": 0.036,
+     "two": 0.017
+    },
+    "falls_by": 8562.38,
+    "slope": 1.18
+   },
+   "fixed": {
+    "best": "exponential",
+    "errors": {
+     "recency": 0.221,
+     "power": 1.391,
+     "exponential": 0.019,
+     "two": 0.019
+    },
+    "falls_by": 7597.78,
+    "slope": 1.15
+   }
+  },
+  {
+   "shape": "exponential",
+   "rate": 0.1,
+   "noise": 0.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.356,
+     "power": 6.597,
+     "exponential": 0.122,
+     "two": 0.012
+    },
+    "falls_by": 3.972341986381771e+18,
+    "slope": 5.59
+   },
+   "fixed": {
+    "best": "two",
+    "errors": {
+     "recency": 0.353,
+     "power": 6.599,
+     "exponential": 0.119,
+     "two": 0.011
+    },
+    "falls_by": 3.91479856297807e+18,
+    "slope": 5.59
+   }
+  },
+  {
+   "shape": "exponential",
+   "rate": 0.1,
+   "noise": 1.0,
+   "all": {
+    "best": "two",
+    "errors": {
+     "recency": 0.322,
+     "power": 6.615,
+     "exponential": 0.102,
+     "two": 0.024
+    },
+    "falls_by": 3.470416208322239e+18,
+    "slope": 5.57
+   },
+   "fixed": {
+    "best": "two",
+    "errors": {
+     "recency": 0.318,
+     "power": 6.617,
+     "exponential": 0.102,
+     "two": 0.031
+    },
+    "falls_by": 3.39322313703635e+18,
+    "slope": 5.56
+   }
+  },
+  {
+   "shape": "power",
+   "rate": 1.0,
+   "noise": 0.0,
+   "all": {
+    "best": "power",
+    "errors": {
+     "recency": 0.526,
+     "power": 0.104,
+     "exponential": 0.429,
+     "two": 0.217
+    },
+    "falls_by": 258.74,
+    "slope": 0.94
+   },
+   "fixed": {
+    "best": "power",
+    "errors": {
+     "recency": 0.514,
+     "power": 0.094,
+     "exponential": 0.418,
+     "two": 0.214
+    },
+    "falls_by": 228.73,
+    "slope": 0.92
+   }
+  },
+  {
+   "shape": "power",
+   "rate": 1.0,
+   "noise": 1.0,
+   "all": {
+    "best": "power",
+    "errors": {
+     "recency": 0.514,
+     "power": 0.116,
+     "exponential": 0.416,
+     "two": 0.212
+    },
+    "falls_by": 240.39,
+    "slope": 0.93
+   },
+   "fixed": {
+    "best": "power",
+    "errors": {
+     "recency": 0.503,
+     "power": 0.107,
+     "exponential": 0.408,
+     "two": 0.206
+    },
+    "falls_by": 208.23,
+    "slope": 0.91
+   }
+  },
+  {
+   "shape": "power",
+   "rate": 1.5,
+   "noise": 0.0,
+   "all": {
+    "best": "power",
+    "errors": {
+     "recency": 0.774,
+     "power": 0.143,
+     "exponential": 0.661,
+     "two": 0.344
+    },
+    "falls_by": 3519.83,
+    "slope": 1.39
+   },
+   "fixed": {
+    "best": "power",
+    "errors": {
+     "recency": 0.773,
+     "power": 0.142,
+     "exponential": 0.659,
+     "two": 0.343
+    },
+    "falls_by": 3453.42,
+    "slope": 1.39
+   }
+  },
+  {
+   "shape": "power",
+   "rate": 1.5,
+   "noise": 1.0,
+   "all": {
+    "best": "power",
+    "errors": {
+     "recency": 0.754,
+     "power": 0.165,
+     "exponential": 0.641,
+     "two": 0.328
+    },
+    "falls_by": 2981.14,
+    "slope": 1.37
+   },
+   "fixed": {
+    "best": "power",
+    "errors": {
+     "recency": 0.754,
+     "power": 0.162,
+     "exponential": 0.64,
+     "two": 0.332
+    },
+    "falls_by": 2980.33,
+    "slope": 1.37
+   }
+  }
+ ],
+ "models": [
+  {
+   "heads": "rates spread by dt/t",
+   "slope": 0.95,
+   "errors": {
+    "line": 0.064,
+    "recency": 0.552,
+    "power": 0.064,
+    "exponential": 0.459,
+    "two": 0.228
+   }
+  },
+  {
+   "heads": "rates spread by dt",
+   "slope": 1.74,
+   "errors": {
+    "line": 0.248,
+    "recency": 0.886,
+    "power": 0.126,
+    "exponential": 0.774,
+    "two": 0.54
+   }
+  },
+  {
+   "heads": "one rate",
+   "slope": 2.85,
+   "errors": {
+    "line": 3.389,
+    "recency": 0.301,
+    "power": 3.389,
+    "exponential": 0.042,
+    "two": 0.003
+   }
+  },
+  {
+   "heads": "rates spread by t^(1/2) dt/t",
+   "slope": 1.39,
+   "errors": {
+    "line": 0.076,
+    "recency": 0.784,
+    "power": 0.076,
+    "exponential": 0.676,
+    "two": 0.37
+   }
+  }
+ ]
+}

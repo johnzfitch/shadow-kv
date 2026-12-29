@@ -1,0 +1,99 @@
+
+1. THE EXAMPLE OF THE PAPER: four sessions, half-life 30 days, lambda = 0.1
+---------------------------------------------------------------------------
+0 days later: y = [0.0625 0.125  0.25   0.5    1.    ]  L = 2.773  sigma = [0.8152 0.1446 0.0181]  r = 2  F = [0.8907 0.5912]
+  masses m[n,s]:
+ [[ 0.2131  0.2866  0.3402  0.3564]
+ [-0.2891 -0.1339  0.1684  0.4919]]
+  c (before the filter):
+ [[1.1963 0.197 ]
+ [0.2372 1.0832]]
+  contributions a[n,s]:
+ [[0.1756 0.2363 0.391  0.4096]
+ [0.2205 0.1022 0.2005 0.5857]]  sums [1.2125 1.1089]
+  four lines of text, sessions chosen for each mode: [[4, 3], [4, 1]]
+30 days later: y = [0.0313 0.0625 0.125  0.25   0.5   ]  L = 3.466  sigma = [0.9459 0.2311 0.0408]  r = 2  F = [0.9044 0.6979]
+  masses m[n,s]:
+ [[ 0.1525  0.213   0.2671  0.3003]
+ [-0.2243 -0.1664  0.0031  0.2411]]
+  c (before the filter):
+ [[ 0.9328  0.2019]
+ [-0.1464  0.6349]]
+  contributions a[n,s]:
+ [[0.1168 0.1631 0.3175 0.357 ]
+ [0.269  0.1995 0.0024 0.1808]]  sums [0.9544 0.6516]
+  four lines of text, sessions chosen for each mode: [[4, 3], [1, 2]]
+
+2. THE SUM OVER SESSIONS IS THE PROJECTION OF THE STEP FUNCTION
+---------------------------------------------------------------
+  mode 0: relative difference from the midpoint rule with 4000 points for each session 1.2e-11
+  mode 1: relative difference from the midpoint rule with 4000 points for each session 6.8e-11
+
+3. STORED SUMS GO OUT OF DATE
+-----------------------------
+  relative error if the sums over psi_n of today are used again later, modes 0, 1, 2
+  after  1 days: 0.003 0.020 0.039
+  after  7 days: 0.022 0.157 0.289
+  after 30 days: 0.122 1.054 1.241
+  the exact rule for the closed-form modes v_n, 50 steps of one day
+  relative error for v_1 to v_4: 1.9e-14 5.4e-15 8.5e-15 7.3e-15
+
+4. ONE MEAN VECTOR FOR A SESSION, AGAINST ALL ITS TOKENS
+--------------------------------------------------------
+  session of 1 hour  (length 0.0010 in log y): relative error of c_0, c_1, c_2 1.2e-05 4.4e-05 1.8e-04
+  session of 1 day   (length 0.0231 in log y): relative error of c_0, c_1, c_2 4.2e-04 1.7e-03 6.8e-03
+  session of 7 days  (length 0.1617 in log y): relative error of c_0, c_1, c_2 2.0e-03 1.1e-02 4.4e-02
+  session of 30 days (length 0.6931 in log y): relative error of c_0, c_1, c_2 2.3e-03 5.9e-02 2.7e-01
+
+5. MASS y^(k-1) AGAINST PETERSSON WEIGHT y^(2-k), 15 WEEKLY SESSIONS
+--------------------------------------------------------------------
+  k = 1.25: oldest session over newest session, mass 0.5678, Petersson weight 0.1830, quotient 3.1023
+  k = 1.5: oldest session over newest session, mass 0.3223, Petersson weight 0.3223, quotient 1.0000
+  k = 1.75: oldest session over newest session, mass 0.1830, Petersson weight 0.5678, quotient 0.3223
+  k = 2.0: oldest session over newest session, mass 0.1039, Petersson weight 1.0000, quotient 0.1039
+
+6. SHARE OF THE SQUARED NORM THAT IS LOST, r = 1..8 (L = log 100, daily sessions, lambda = 0.1)
+-----------------------------------------------------------------------------------------------
+  flat     projection only 0.1255 0.0335 0.0046 0.0012 0.0002 0.0000 0.0000 0.0000
+           with filter F_n   0.1314 0.0434 0.0216 0.0205 0.0204 0.0203 0.0203 0.0203
+  slope    projection only 0.9345 0.1283 0.0449 0.0064 0.0020 0.0003 0.0001 0.0000
+           with filter F_n   0.9350 0.1628 0.1000 0.0868 0.0864 0.0863 0.0863 0.0863
+  episode  projection only 0.9706 0.9149 0.8877 0.8877 0.8640 0.8061 0.7607 0.7533
+           with filter F_n   0.9708 0.9174 0.8970 0.8970 0.8947 0.8934 0.8932 0.8932
+
+7. r = NUMBER OF MODES WITH sigma_n >= lambda
+---------------------------------------------
+     L     0.01   0.05    0.1   0.25    0.5    1.0     sigma_0 .. sigma_3
+   0.69       1      1      1      0      0      0      [0.2404 0.0035 0.     0.    ]
+   1.50       2      1      1      1      0      0      [0.4974 0.0315 0.0014 0.0001]
+   2.66       3      2      2      1      1      0      [0.7914 0.1318 0.0155 0.0016]
+   4.61       4      3      3      2      1      1      [1.1104 0.3868 0.1009 0.0235]
+   6.91       6      4      4      3      2      1      [1.3185 0.6837 0.2819 0.1041]
+  10.00       8      6      5      4      3      1      [1.463  0.9798 0.5535 0.2834]
+
+8. THE WHOLE ALGORITHM ON 150 SYNTHETIC DAILY SESSIONS, d = 256, lambda = 0.1, 10 LINES OF TEXT
+-----------------------------------------------------------------------------------------------
+  every session holds a vector common to all texts (length 6) and noise (length 2.8);
+  every third session a topic P (2); project A up to 61 days ago, project B since then (1.5);
+  the session of 9 days ago one episode E (3)
+  common vector left in: r = 2, F = [0.9047 0.7007]
+    mode 0: cosine with common, P, A, B, E: +0.98 +0.11 +0.13 +0.12 +0.00   lines: 48d P+B, 42d P+B, 33d P+B, 43d B, 36d P+B, 12d P+B
+    mode 1: cosine with common, P, A, B, E: +0.81 +0.09 -0.28 +0.48 +0.01   lines: 3d P+B, 9d P+B+E, 2d B, 1d B
+  common vector subtracted: r = 2, F = [0.9047 0.7007]
+    mode 0: cosine with common, P, A, B, E: -0.01 +0.52 +0.61 +0.58 +0.00   lines: 3d P+B, 24d P+B, 48d P+B, 30d P+B, 33d P+B, 63d P+A
+    mode 1: cosine with common, P, A, B, E: +0.01 +0.16 -0.49 +0.83 +0.02   lines: 3d P+B, 9d P+B+E, 12d P+B, 6d P+B
+
+9. STORAGE AND COST
+-------------------
+  70B model, hidden size 8192, 80 layers, 8 KV heads of dimension 128
+  one mean vector, one layer : 8192 numbers, 32 KB at 32 bits;  200 sessions 6.6 MB
+  one mean vector, all layers: 655360 numbers, 2.62 MB at 32 bits
+  KV cache of 131072 tokens   : 2.147e+10 numbers, 42.9 GB at 16 bits;  quotient at equal precision 32768
+  the modes need a symmetric matrix of size 60: sigma_0..sigma_4 differ from those of size 400 by at most 2e-14
+
+10. THE WEIGHT k CANNOT BE READ OFF FROM THE DECAY WITH THE DISTANCE, distances 1..255
+--------------------------------------------------------------------------------------
+  kernel of weight 3/2, half-life  8 tokens: R2 of the best fit C (2 cosh(alpha d/2))^(-k), k = 1, 2, 3: 0.99954 0.99983 0.99925
+  kernel of weight 3/2, half-life 16 tokens: R2 of the best fit C (2 cosh(alpha d/2))^(-k), k = 1, 2, 3: 0.99943 0.99980 0.99908
+  kernel of weight 3/2, half-life 32 tokens: R2 of the best fit C (2 cosh(alpha d/2))^(-k), k = 1, 2, 3: 0.99919 0.99971 0.99868
+  kernel of weight 3/2, half-life 64 tokens: R2 of the best fit C (2 cosh(alpha d/2))^(-k), k = 1, 2, 3: 0.99953 0.99986 0.99940
